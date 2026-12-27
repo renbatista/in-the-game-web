@@ -1934,6 +1934,9 @@
       const parent = zone === 'boss' ? bossGroup : farmGroup;
       const g = new THREE.Group();
       g.position.set(x, 0, z);
+      // Agrupa a malha procedural separada para poder escondê-la quando o GLB carregar
+      const fallbackGroup = new THREE.Group();
+      g.add(fallbackGroup);
       const parts = {};
 
       if (kind === 'slime') {
@@ -1945,35 +1948,35 @@
         body.scale.set(1.12, 0.88, 1.12);
         body.castShadow = true;
         addOutline(body, 1.06, 0x0f3b2c);
-        g.add(body);
+        fallbackGroup.add(body);
         const face = new THREE.Mesh(
           new THREE.PlaneGeometry(0.66, 0.56),
           new THREE.MeshBasicMaterial({ map: createAnimeFaceTexture({ eyeColor: '#0f766e', blush: true, smile: true, skin: 'rgba(0,0,0,0)' }), transparent: true })
         );
         face.position.set(0, 0.56, 0.62);
-        g.add(face);
+        fallbackGroup.add(face);
         parts.body = body;
         parts.face = face;
       } else if (kind === 'goblin') {
-        const torso = addBox(g, 0.62, 0.72, 0.42, 0, 0.65, 0, 0x76cc42, true);
+        const torso = addBox(fallbackGroup, 0.62, 0.72, 0.42, 0, 0.65, 0, 0x76cc42, true);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 14), mat(0x88e04e));
         head.position.y = 1.24;
         head.castShadow = true;
         addOutline(head, 1.06);
-        g.add(head);
+        fallbackGroup.add(head);
         const face = new THREE.Mesh(
           new THREE.PlaneGeometry(0.46, 0.42),
           new THREE.MeshBasicMaterial({ map: createAnimeFaceTexture({ eyeColor: '#facc15', blush: false, angry: true, skin: 'rgba(0,0,0,0)' }), transparent: true })
         );
         face.position.set(0, 1.22, 0.34);
-        g.add(face);
+        fallbackGroup.add(face);
         // Orelhas pontudas anime + clava
         const earL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 5), mat(0x88e04e));
         earL.position.set(-0.40, 1.28, 0); earL.rotation.z = 1.1;
         const earR = earL.clone();
         earR.position.x = 0.40; earR.rotation.z = -1.1;
-        g.add(earL, earR);
-        const club = addBox(g, 0.16, 0.78, 0.16, 0.44, 0.78, 0.28, 0x995a2b, true);
+        fallbackGroup.add(earL, earR);
+        const club = addBox(fallbackGroup, 0.16, 0.78, 0.16, 0.44, 0.78, 0.28, 0x995a2b, true);
         club.rotation.x = 0.65;
         parts.body = head;
         parts.torso = torso;
@@ -1983,15 +1986,15 @@
         core.position.y = 2.0;
         core.castShadow = true;
         addOutline(core, 1.07);
-        g.add(core);
+        fallbackGroup.add(core);
         const face = new THREE.Mesh(
           new THREE.PlaneGeometry(0.56, 0.50),
           new THREE.MeshBasicMaterial({ map: createAnimeFaceTexture({ eyeColor: '#fef08a', blush: false, angry: true, skin: 'rgba(0,0,0,0)' }), transparent: true })
         );
         face.position.set(0, 1.98, 0.47);
-        g.add(face);
-        const wingL = addBox(g, 1.05, 0.44, 0.08, -0.85, 2.26, -0.1, 0x3b1730, true);
-        const wingR = addBox(g, 1.05, 0.44, 0.08, 0.85, 2.26, -0.1, 0x3b1730, true);
+        fallbackGroup.add(face);
+        const wingL = addBox(fallbackGroup, 1.05, 0.44, 0.08, -0.85, 2.26, -0.1, 0x3b1730, true);
+        const wingR = addBox(fallbackGroup, 1.05, 0.44, 0.08, 0.85, 2.26, -0.1, 0x3b1730, true);
         const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.42, 6), mat(0x231426));
         hornL.position.set(-0.24, 2.52, 0.08); hornL.rotation.z = 0.35;
         const hornR = hornL.clone();
@@ -1999,34 +2002,34 @@
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 18), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
         halo.rotation.x = Math.PI / 2;
         halo.position.y = 2.86;
-        g.add(hornL, hornR, halo);
+        fallbackGroup.add(hornL, hornR, halo);
         parts.wingL = wingL;
         parts.wingR = wingR;
         parts.body = core;
       } else {
         // Chefe Troll anime com cristais azuis nos ombros e olhar feroz
-        addCyl(g, 1.12, 1.32, 2.15, 0, 1.55, 0, 0xf2f4f8, 12, true);
+        addCyl(fallbackGroup, 1.12, 1.32, 2.15, 0, 1.55, 0, 0xf2f4f8, 12, true);
         const belly = new THREE.Mesh(new THREE.SphereGeometry(0.88, 12, 12), mat(0x7fd0e8));
         belly.position.set(0, 1.55, 0.58);
-        g.add(belly);
+        fallbackGroup.add(belly);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.80, 14, 14), mat(0xf2f4f8));
         head.position.set(0, 2.88, 0.08);
         head.castShadow = true;
         addOutline(head, 1.06);
-        g.add(head);
+        fallbackGroup.add(head);
         const face = new THREE.Mesh(
           new THREE.PlaneGeometry(0.95, 0.85),
           new THREE.MeshBasicMaterial({ map: createAnimeFaceTexture({ eyeColor: '#ff4757', blush: false, angry: true, skin: '#7fd0e8' }), transparent: true })
         );
         face.position.set(0, 2.84, 0.82);
-        g.add(face);
+        fallbackGroup.add(face);
         // Cristais brilhantes nos ombros
         const cryL = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0x5eeeff }));
         cryL.position.set(-1.35, 2.75, 0); cryL.scale.y = 1.6;
         const cryR = cryL.clone(); cryR.position.x = 1.35;
-        g.add(cryL, cryR);
-        const armL = addBox(g, 0.54, 1.88, 0.54, -1.38, 1.72, 0.16, 0x62b7cf, true);
-        const armR = addBox(g, 0.54, 1.88, 0.54, 1.38, 1.72, 0.16, 0x62b7cf, true);
+        fallbackGroup.add(cryL, cryR);
+        const armL = addBox(fallbackGroup, 0.54, 1.88, 0.54, -1.38, 1.72, 0.16, 0x62b7cf, true);
+        const armR = addBox(fallbackGroup, 0.54, 1.88, 0.54, 1.38, 1.72, 0.16, 0x62b7cf, true);
         parts.body = head;
         parts.cryL = cryL;
         parts.cryR = cryR;
@@ -2058,7 +2061,8 @@
       worldLabels.appendChild(uiEl);
 
       const enemy = {
-        kind, zone, homeX: x, homeZ: z, group: g, stats, hp: stats.maxHP,
+        kind, zone, homeX: x, homeZ: z, group: g, fallbackGroup, glb: null,
+        stats, hp: stats.maxHP,
         dead: false, respawnTimer: 0, atkTimer: 0,
         windupTimer: 0,
         windupDuration: kind === 'troll' ? 0.78 : 0.42,
@@ -2081,6 +2085,102 @@
     createEnemy('demon', 'farm', 6, 21);
     createEnemy('demon', 'farm', 0, 22);
     createEnemy('troll', 'boss', 0, 7.5);
+
+    // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
+    const ENEMY_GLB_CONFIG = {
+      slime:  { url: './assets/slime-inimigo.glb',   targetHeight: 0.95, glossy: true,  atkScale: 1.00 },
+      goblin: { url: './assets/goblin-inimigo.glb',  targetHeight: 1.45, glossy: false, atkScale: 1.25 },
+      demon:  { url: './assets/demonio-inimigo.glb', targetHeight: 2.15, glossy: false, atkScale: 1.20 },
+      troll:  { url: './assets/troll-chefe.glb',     targetHeight: 3.60, glossy: false, atkScale: 0.80 }
+    };
+
+    // Troca a animação do inimigo GLB com crossfade suave
+    const playEnemyAction = (enemy, name, fadeSec = 0.14, forceRestart = false) => {
+      const glb = enemy.glb;
+      if (!glb || !glb.actions[name]) return;
+      if (!forceRestart && glb.currentName === name) return;
+
+      const prev = glb.actions[glb.currentName];
+      const next = glb.actions[name];
+      if (name === 'Attack') {
+        next.setLoop(THREE.LoopOnce, 1);
+        next.clampWhenFinished = true;
+        next.timeScale = glb.atkScale;
+        if (forceRestart) next.stop();
+      } else {
+        next.setLoop(THREE.LoopRepeat, Infinity);
+        next.timeScale = 1;
+      }
+
+      if (prev && prev !== next) prev.fadeOut(fadeSec);
+      next.reset().fadeIn(fadeSec).play();
+      glb.currentName = name;
+    };
+
+    // Carrega cada GLB uma única vez e clona o esqueleto para cada instância do mesmo tipo
+    const loadEnemyGlbModels = () => {
+      Object.entries(ENEMY_GLB_CONFIG).forEach(([kind, cfg]) => {
+        gltfLoader.load(
+          cfg.url,
+          (gltf) => {
+            const template = gltf.scene;
+            template.updateMatrixWorld(true);
+            const rawBox = new THREE.Box3().setFromObject(template);
+            const rawHeight = Math.max(0.01, rawBox.getSize(new THREE.Vector3()).y);
+            const scale = cfg.targetHeight / rawHeight;
+
+            enemies.forEach((enemy) => {
+              if (enemy.kind !== kind) return;
+              const clone = SkeletonUtils.clone(template);
+              clone.scale.setScalar(scale);
+              clone.updateMatrixWorld(true);
+
+              const cBox = new THREE.Box3();
+              clone.traverse((obj) => {
+                if (!obj.isMesh) return;
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+                // Evita sumir da tela quando ossos se afastam da origem da malha
+                obj.frustumCulled = false;
+                if (!cfg.glossy && obj.material) {
+                  const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                  mats.forEach((m) => {
+                    if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.3);
+                    if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.65);
+                  });
+                }
+                cBox.expandByObject(obj);
+              });
+              // Garante os pés apoiados exatamente no chão (Y = 0)
+              if (Number.isFinite(cBox.min.y)) {
+                clone.position.y -= cBox.min.y;
+              }
+
+              enemy.group.add(clone);
+              enemy.fallbackGroup.visible = false;
+
+              const mixer = new THREE.AnimationMixer(clone);
+              const actions = {};
+              gltf.animations.forEach((clip) => {
+                if (clip.name === 'Idle' || clip.name === 'Run' || clip.name === 'Attack') {
+                  actions[clip.name] = mixer.clipAction(clip);
+                }
+              });
+
+              enemy.glb = { root: clone, mixer, actions, currentName: '', atkScale: cfg.atkScale };
+              playEnemyAction(enemy, 'Idle', 0.05);
+              // Defasa o tempo inicial para os inimigos não respirarem em sincronia artificial
+              mixer.update(Math.random() * 1.2);
+            });
+          },
+          undefined,
+          (err) => {
+            console.warn(`Falha ao carregar modelo 3D de ${kind}, mantendo fallback procedural:`, err);
+          }
+        );
+      });
+    };
+    loadEnemyGlbModels();
 
     // =========================================================================
     // 8. PARTÍCULAS DE IMPACTO, UI, NPCs E COMBATE
@@ -2937,10 +3037,13 @@
               e.group.rotation.x = 0;
               e.group.position.set(e.homeX, 0, e.homeZ);
               e.group.visible = true;
+              if (e.glb) playEnemyAction(e, 'Idle', 0.05);
             }
           }
           continue;
         }
+
+        if (e.glb) e.glb.mixer.update(simDt);
 
         // Aplica knockback suave com atrito exponencial respeitando os limites da arena
         if (e.kbVx || e.kbVz) {
@@ -2969,20 +3072,23 @@
           if (e.hitFlashTimer <= 0) e.group.scale.set(1, 1, 1);
         }
 
-        if (e.kind === 'slime') {
-          const hop = Math.abs(Math.sin(now * 4 + e.phase)) * 0.36;
-          e.parts.body.position.y = 0.54 + hop;
-          e.parts.face.position.y = 0.56 + hop;
-          if (e.windupTimer <= 0) {
-            e.parts.body.scale.set(1.12 - hop * 0.25, 0.88 + hop * 0.45, 1.12 - hop * 0.25);
+        // Animação procedural roda somente quando o GLB ainda não carregou
+        if (!e.glb) {
+          if (e.kind === 'slime') {
+            const hop = Math.abs(Math.sin(now * 4 + e.phase)) * 0.36;
+            e.parts.body.position.y = 0.54 + hop;
+            e.parts.face.position.y = 0.56 + hop;
+            if (e.windupTimer <= 0) {
+              e.parts.body.scale.set(1.12 - hop * 0.25, 0.88 + hop * 0.45, 1.12 - hop * 0.25);
+            }
+          } else if (e.kind === 'demon') {
+            e.parts.wingL.rotation.z = Math.sin(now * 9 + e.phase) * 0.45;
+            e.parts.wingR.rotation.z = -Math.sin(now * 9 + e.phase) * 0.45;
+            e.group.position.y = Math.sin(now * 2.5 + e.phase) * 0.25;
+          } else if (e.kind === 'troll') {
+            e.parts.cryL.rotation.y = now * 1.4;
+            e.parts.cryR.rotation.y = -now * 1.4;
           }
-        } else if (e.kind === 'demon') {
-          e.parts.wingL.rotation.z = Math.sin(now * 9 + e.phase) * 0.45;
-          e.parts.wingR.rotation.z = -Math.sin(now * 9 + e.phase) * 0.45;
-          e.group.position.y = Math.sin(now * 2.5 + e.phase) * 0.25;
-        } else if (e.kind === 'troll') {
-          e.parts.cryL.rotation.y = now * 1.4;
-          e.parts.cryR.rotation.y = -now * 1.4;
         }
 
         const dx = player.position.x - e.group.position.x;
@@ -2990,6 +3096,7 @@
         const dist = Math.hypot(dx, dz);
         const hitRange = e.kind === 'troll' ? e.stats.range * 1.25 : e.stats.range * 1.05;
         if (e.atkTimer > 0) e.atkTimer -= simDt;
+        let moving = false;
 
         // Estado 1: telegrafia (windup) antes do impacto — jogador pode sair do anel
         if (e.windupTimer > 0) {
@@ -2999,15 +3106,17 @@
           e.telegraph.scale.setScalar(0.35 + p * 0.65);
           e.telegraph.material.opacity = 0.35 + p * 0.45;
 
-          if (e.kind === 'slime') {
-            e.parts.body.scale.set(1.26, 0.65, 1.26);
-          } else if (e.kind === 'goblin') {
-            e.parts.club.rotation.x = 0.65 - p * 1.45;
-          } else if (e.kind === 'demon') {
-            e.group.rotation.x = -p * 0.35;
-          } else if (e.kind === 'troll') {
-            e.parts.armL.rotation.x = -p * 2.2;
-            e.parts.armR.rotation.x = -p * 2.2;
+          if (!e.glb) {
+            if (e.kind === 'slime') {
+              e.parts.body.scale.set(1.26, 0.65, 1.26);
+            } else if (e.kind === 'goblin') {
+              e.parts.club.rotation.x = 0.65 - p * 1.45;
+            } else if (e.kind === 'demon') {
+              e.group.rotation.x = -p * 0.35;
+            } else if (e.kind === 'troll') {
+              e.parts.armL.rotation.x = -p * 2.2;
+              e.parts.armR.rotation.x = -p * 2.2;
+            }
           }
 
           if (e.windupTimer <= 0) {
@@ -3052,56 +3161,71 @@
         // Estado 2: recuperação do golpe (strike)
         } else if (e.strikeTimer > 0) {
           e.strikeTimer -= simDt;
-          if (e.kind === 'goblin') {
-            e.parts.club.rotation.x = 1.35;
-          } else if (e.kind === 'demon') {
-            e.group.rotation.x = 0.28;
-          } else if (e.kind === 'troll') {
-            e.parts.armL.rotation.x = 0.85;
-            e.parts.armR.rotation.x = 0.85;
+          if (!e.glb) {
+            if (e.kind === 'goblin') {
+              e.parts.club.rotation.x = 1.35;
+            } else if (e.kind === 'demon') {
+              e.group.rotation.x = 0.28;
+            } else if (e.kind === 'troll') {
+              e.parts.armL.rotation.x = 0.85;
+              e.parts.armR.rotation.x = 0.85;
+            }
           }
           if (e.strikeTimer <= 0) {
-            e.group.rotation.x = 0;
-            if (e.kind === 'goblin') { e.parts.club.rotation.x = 0.65; e.parts.torso.rotation.z = 0; }
-            if (e.kind === 'troll') { e.parts.armL.rotation.x = 0; e.parts.armR.rotation.x = 0; }
+            if (!e.glb) {
+              e.group.rotation.x = 0;
+              if (e.kind === 'goblin') { e.parts.club.rotation.x = 0.65; e.parts.torso.rotation.z = 0; }
+              if (e.kind === 'troll') { e.parts.armL.rotation.x = 0; e.parts.armR.rotation.x = 0; }
+            }
           }
         // Estado 3: perseguição / retorno à base
         } else if (!state.modalOpen && dist <= e.stats.aggro) {
           e.telegraph.visible = false;
           e.group.rotation.y = Math.atan2(dx, dz);
           if (dist > e.stats.range) {
+            moving = true;
             e.group.position.x += (dx / dist) * e.stats.speed * simDt;
             e.group.position.z += (dz / dist) * e.stats.speed * simDt;
-            if (e.kind === 'goblin') {
-              e.parts.torso.rotation.z = Math.sin(now * 10 + e.phase) * 0.12;
-              e.parts.club.rotation.x = 0.65 + Math.sin(now * 10 + e.phase) * 0.25;
-            } else if (e.kind === 'troll') {
-              const march = Math.sin(now * 5.2 + e.phase) * 0.42;
-              e.parts.armL.rotation.x = march;
-              e.parts.armR.rotation.x = -march;
+            if (!e.glb) {
+              if (e.kind === 'goblin') {
+                e.parts.torso.rotation.z = Math.sin(now * 10 + e.phase) * 0.12;
+                e.parts.club.rotation.x = 0.65 + Math.sin(now * 10 + e.phase) * 0.25;
+              } else if (e.kind === 'troll') {
+                const march = Math.sin(now * 5.2 + e.phase) * 0.42;
+                e.parts.armL.rotation.x = march;
+                e.parts.armR.rotation.x = -march;
+              }
             }
           } else if (e.atkTimer <= 0) {
             e.windupTimer = e.windupDuration;
-            if (e.kind === 'goblin') e.parts.torso.rotation.z = 0;
+            if (e.glb) playEnemyAction(e, 'Attack', 0.08, true);
+            else if (e.kind === 'goblin') e.parts.torso.rotation.z = 0;
           }
         } else {
           e.telegraph.visible = false;
           const hx = e.homeX - e.group.position.x, hz = e.homeZ - e.group.position.z;
           const hd = Math.hypot(hx, hz);
           if (hd > 0.4) {
+            moving = true;
             e.group.position.x += (hx / hd) * e.stats.speed * 0.6 * simDt;
             e.group.position.z += (hz / hd) * e.stats.speed * 0.6 * simDt;
             e.group.rotation.y = Math.atan2(hx, hz);
-          } else if (e.kind === 'goblin') {
-            e.parts.torso.rotation.z = 0;
-            e.parts.club.rotation.x = 0.65;
-          } else if (e.kind === 'troll') {
-            e.parts.armL.rotation.x = 0;
-            e.parts.armR.rotation.x = 0;
+          } else if (!e.glb) {
+            if (e.kind === 'goblin') {
+              e.parts.torso.rotation.z = 0;
+              e.parts.club.rotation.x = 0.65;
+            } else if (e.kind === 'troll') {
+              e.parts.armL.rotation.x = 0;
+              e.parts.armR.rotation.x = 0;
+            }
           }
         }
 
-        const headY = e.kind === 'troll' ? 4.4 : (e.kind === 'demon' ? 3.3 : 1.95);
+        if (e.glb && e.windupTimer <= 0 && e.strikeTimer <= 0) {
+          playEnemyAction(e, moving ? 'Run' : 'Idle', 0.14);
+        }
+
+        const headY = e.kind === 'troll' ? 4.1 : (e.kind === 'demon' ? 2.8 : (e.kind === 'goblin' ? 1.85 : 1.35));
         tmpProj.set(e.group.position.x, headY, e.group.position.z).project(camera);
         if (tmpProj.z > 1 || tmpProj.z < -1 || dist > 22) {
           e.uiEl.style.display = 'none';
