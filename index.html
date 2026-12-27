@@ -715,6 +715,7 @@
         <button class="btn secondary" data-switch-class="Arqueiro">Arqueiro</button>
         <button class="btn secondary" data-switch-class="Mago">Mago</button>
       </div>
+      <button class="btn secondary" id="btn-toggle-anime" style="margin-bottom:8px;">Visual: Anime (Cel-Shading)</button>
       <button class="btn" id="btn-close-stats">Continuar</button>
     </div>
   </div>
@@ -738,6 +739,7 @@
     const state = {
       mode: 'intro_wakeup',
       zone: 'village',
+      animeShader: true,
       wallet: 20,
       owned: false,
       installing: false,
@@ -856,6 +858,116 @@
       outline.scale.setScalar(scale);
       mesh.add(outline);
       return outline;
+    };
+
+    // Registro dos meshes GLB estilizados para alternar Anime <-> 3D Padrão ao vivo
+    const animeStyledMeshes = [];
+
+    // Alterna materiais cel-shading + contorno entre o modo anime e o PBR original
+    const setAnimeShaderEnabled = (enabled) => {
+      state.animeShader = enabled;
+      animeStyledMeshes.forEach((mesh) => {
+        mesh.material = enabled ? mesh.userData.animeMaterial : mesh.userData.pbrMaterial;
+        if (mesh.userData.animeOutline) mesh.userData.animeOutline.visible = enabled;
+      });
+      const toggleBtn = document.getElementById('btn-toggle-anime');
+      if (toggleBtn) {
+        toggleBtn.textContent = enabled ? 'Visual: Anime (Cel-Shading)' : 'Visual: 3D Padrão (PBR)';
+      }
+    };
+
+    // Converte material PBR do GLB em cel-shading (3 degraus + Fresnel Rim Light)
+    const toAnimeGlbMaterial = (origMat, { rimColor = 0xeaf4ff, rimStrength = 0.24 } = {}) => {
+      if (!origMat) return origMat;
+      const toonMat = new THREE.MeshToonMaterial({
+        color: origMat.color ? origMat.color.clone() : new THREE.Color(0xffffff),
+        map: origMat.map || null,
+        gradientMap: toonGradient,
+        transparent: !!origMat.transparent,
+        opacity: origMat.opacity ?? 1,
+        alphaTest: origMat.alphaTest || 0,
+        side: origMat.side ?? THREE.FrontSide
+      });
+      toonMat.customProgramCacheKey = () => 'anime-toon-rim-v1';
+      toonMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRimColor = { value: new THREE.Color(rimColor) };
+        shader.uniforms.uRimStrength = { value: rimStrength };
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'void main() {',
+          'uniform vec3 uRimColor;\nuniform float uRimStrength;\nvoid main() {'
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `float animeRim = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0);
+          animeRim = smoothstep(0.62, 0.92, animeRim);
+          gl_FragColor.rgb += uRimColor * animeRim * uRimStrength;
+          #include <dithering_fragment>`
+        );
+      };
+      return toonMat;
+    };
+
+    // Contorno inverted hull compatível com esqueleto (SkinnedMesh)
+    const createAnimeOutlineMaterial = (colorHex, width) => {
+      const outMat = new THREE.MeshLambertMaterial({
+        color: 0x000000,
+        emissive: colorHex,
+        side: THREE.BackSide
+      });
+      outMat.customProgramCacheKey = () => 'anime-outline-v1';
+      outMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uOutlineWidth = { value: width };
+        shader.vertexShader = shader.vertexShader.replace(
+          'void main() {',
+          'uniform float uOutlineWidth;\nvoid main() {'
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed += normalize(objectNormal) * uOutlineWidth;`
+        );
+      };
+      return outMat;
+    };
+
+    // Aplica cel-shading, rim light e contorno em todos os meshes de um GLB carregado
+    const applyAnimeStyleToRoot = (
+      root,
+      { rawHeight = 1.8, outlineColor = OUTLINE_COLOR, outlineFactor = 0.0048, rimColor = 0xeaf4ff, rimStrength = 0.24 } = {}
+    ) => {
+      const meshes = [];
+      root.traverse((o) => {
+        if (o.isMesh && !o.userData.isAnimeOutline) meshes.push(o);
+      });
+
+      meshes.forEach((mesh) => {
+        mesh.userData.pbrMaterial = mesh.material;
+        mesh.userData.animeMaterial = Array.isArray(mesh.material)
+          ? mesh.material.map((m) => toAnimeGlbMaterial(m, { rimColor, rimStrength }))
+          : toAnimeGlbMaterial(mesh.material, { rimColor, rimStrength });
+
+        const outlineMat = createAnimeOutlineMaterial(outlineColor, rawHeight * outlineFactor);
+        let outline;
+        if (mesh.isSkinnedMesh) {
+          outline = new THREE.SkinnedMesh(mesh.geometry, outlineMat);
+          outline.bind(mesh.skeleton, mesh.bindMatrix);
+        } else {
+          outline = new THREE.Mesh(mesh.geometry, outlineMat);
+        }
+        outline.position.copy(mesh.position);
+        outline.rotation.copy(mesh.rotation);
+        outline.scale.copy(mesh.scale);
+        outline.userData.isAnimeOutline = true;
+        outline.castShadow = false;
+        outline.receiveShadow = false;
+        outline.frustumCulled = false;
+        outline.visible = state.animeShader;
+
+        (mesh.parent || root).add(outline);
+        mesh.userData.animeOutline = outline;
+        mesh.material = state.animeShader ? mesh.userData.animeMaterial : mesh.userData.pbrMaterial;
+        animeStyledMeshes.push(mesh);
+      });
     };
 
     // Gera rosto anime expressivo em canvas para o protagonista e NPCs.
@@ -1719,11 +1831,19 @@
           // Normaliza a altura para 1,80m com os pés exatamente em y = 0
           const box = new THREE.Box3().setFromObject(root);
           const size = box.getSize(new THREE.Vector3());
-          const scale = 1.80 / Math.max(size.y, 0.01);
+          const rawHeight = Math.max(size.y, 0.01);
+          const scale = 1.80 / rawHeight;
           root.scale.setScalar(scale);
           root.updateMatrixWorld(true);
           const scaledBox = new THREE.Box3().setFromObject(root);
           root.position.y -= scaledBox.min.y;
+          applyAnimeStyleToRoot(root, {
+            rawHeight,
+            outlineColor: OUTLINE_COLOR,
+            outlineFactor: 0.0046,
+            rimColor: 0xeef6ff,
+            rimStrength: 0.25
+          });
           root.visible = false;
           player.add(root);
 
@@ -2155,6 +2275,23 @@
               if (Number.isFinite(cBox.min.y)) {
                 clone.position.y -= cBox.min.y;
               }
+              if (cfg.glossy) {
+                applyAnimeStyleToRoot(clone, {
+                  rawHeight,
+                  outlineColor: 0x0f3b2c,
+                  outlineFactor: 0.008,
+                  rimColor: 0x99ffe0,
+                  rimStrength: 0.42
+                });
+              } else {
+                applyAnimeStyleToRoot(clone, {
+                  rawHeight,
+                  outlineColor: OUTLINE_COLOR,
+                  outlineFactor: 0.0048,
+                  rimColor: 0xeaf4ff,
+                  rimStrength: 0.22
+                });
+              }
 
               enemy.group.add(clone);
               enemy.fallbackGroup.visible = false;
@@ -2537,6 +2674,11 @@
       state.modalOpen = true;
     };
     document.getElementById('btn-stats').onclick = openStatsModal;
+    document.getElementById('btn-toggle-anime').onclick = () => {
+      const next = !state.animeShader;
+      setAnimeShaderEnabled(next);
+      showToast(next ? 'Visual: Anime (Cel-Shading)' : 'Visual: 3D Padrão (PBR)');
+    };
     document.getElementById('btn-close-stats').onclick = () => { ovStats.classList.remove('visible'); state.modalOpen = false; };
     document.querySelectorAll('[data-switch-class]').forEach((btn) => {
       btn.onclick = () => {
