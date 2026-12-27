@@ -277,21 +277,27 @@
       position: absolute;
       bottom: max(22px, env(safe-area-inset-bottom));
       left: max(20px, env(safe-area-inset-left));
-      width: 118px;
-      height: 118px;
+      width: 126px;
+      height: 126px;
       border-radius: 50%;
-      background: rgba(25, 20, 48, 0.32);
-      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(25, 20, 48, 0.34);
+      border: 2px solid rgba(255, 255, 255, 0.38);
       pointer-events: auto;
       touch-action: none;
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    #joystick-base.active {
+      background: rgba(25, 20, 48, 0.48);
+      border-color: rgba(126, 232, 255, 0.85);
     }
 
     #joystick-knob {
-      width: 50px;
-      height: 50px;
+      width: 54px;
+      height: 54px;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 35%, #c5f7ff, #38bdf8);
       border: 2px solid #fff;
@@ -304,9 +310,9 @@
       bottom: max(20px, env(safe-area-inset-bottom));
       right: max(18px, env(safe-area-inset-right));
       display: grid;
-      grid-template-columns: repeat(2, 62px);
+      grid-template-columns: repeat(2, 66px);
       grid-template-rows: auto auto;
-      gap: 10px;
+      gap: 12px;
       align-items: end;
       justify-items: center;
       pointer-events: none;
@@ -326,6 +332,12 @@
       justify-content: center;
       line-height: 1.05;
       box-shadow: 0 5px 16px rgba(15, 10, 35, 0.45);
+      transition: opacity 0.15s ease, filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .touch-btn.cooldown {
+      opacity: 0.45;
+      filter: saturate(0.45);
     }
 
     .touch-btn:active {
@@ -334,15 +346,15 @@
     }
 
     #btn-attack {
-      width: 74px;
-      height: 74px;
+      width: 78px;
+      height: 78px;
       background: radial-gradient(circle at 30% 25%, #ff859a, #e11d48);
       font-size: 12px;
     }
 
     #btn-special {
-      width: 60px;
-      height: 60px;
+      width: 64px;
+      height: 64px;
       background: radial-gradient(circle at 30% 25%, #93c5fd, #2563eb);
     }
 
@@ -387,6 +399,11 @@
       text-shadow: 0 1px 2px #000;
       pointer-events: none;
       white-space: nowrap;
+      transition: opacity 0.4s ease;
+    }
+
+    .touch-hint.hidden {
+      opacity: 0;
     }
 
     /* Overlays e janelas modais */
@@ -967,6 +984,8 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
@@ -1040,6 +1059,7 @@
     const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.45);
     sunLight.position.set(18, 30, 14);
     sunLight.castShadow = true;
+    sunLight.shadow.bias = -0.0005;
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 2;
     sunLight.shadow.camera.far = 90;
@@ -1049,6 +1069,11 @@
     sunLight.shadow.camera.top = sc;
     sunLight.shadow.camera.bottom = -sc;
     scene.add(sunLight);
+
+    // Luz de contorno (rim light) para destacar silhueta dos personagens escuros
+    const rimLight = new THREE.DirectionalLight(0xa5e8ff, 0.52);
+    rimLight.position.set(-14, 14, -18);
+    scene.add(rimLight);
 
     const ambientLight = new THREE.HemisphereLight(0xbde4ff, 0x5c6b54, 0.85);
     scene.add(ambientLight);
@@ -1633,24 +1658,36 @@
       if (name === 'Attack') {
         next.setLoop(THREE.LoopOnce, 1);
         next.clampWhenFinished = false;
+        // Acelera levemente o clipe (0,667s -> ~0,49s) para casar com o cooldown do ataque
+        next.timeScale = 1.35;
         entry.attacking = true;
       } else {
         next.setLoop(THREE.LoopRepeat, Infinity);
+        next.timeScale = 1.0;
       }
       if (prev && prev !== next) {
         prev.crossFadeTo(next, fadeSec, false);
+      } else if (prev === next) {
+        // Evita misturar o ataque consigo mesmo ao atacar seguido
+        next.stop();
+        next.reset();
       }
       next.play();
       entry.currentName = name;
     };
 
     const refreshPlayerKit = () => {
+      pendingAttack = null;
       const activeEntry = glbModels[state.playerClass];
       Object.entries(glbModels).forEach(([cls, entry]) => {
-        entry.root.visible = (cls === state.playerClass);
+        const isActive = (cls === state.playerClass);
+        entry.root.visible = isActive;
+        // Garante que uma classe guardada não fique presa em estado de ataque
+        if (!isActive) entry.attacking = false;
       });
       if (activeEntry) {
         bodyRig.visible = false;
+        activeEntry.attacking = false;
         playModelAction(activeEntry, 'Idle', 0.08);
       } else {
         bodyRig.visible = true;
@@ -1670,6 +1707,13 @@
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
+              // Reduz metalness excessivo para roupas/armaduras escuras não ficarem pretas sem HDRI
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => {
+                if (!m || !m.isMeshStandardMaterial) return;
+                if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.3);
+                if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.65);
+              });
             }
           });
           // Normaliza a altura para 1,80m com os pés exatamente em y = 0
@@ -1689,7 +1733,8 @@
             actions[clip.name] = mixer.clipAction(clip);
           });
           const entry = { root, mixer, actions, currentName: null, attacking: false };
-          mixer.addEventListener('finished', () => {
+          mixer.addEventListener('finished', (e) => {
+            if (e.action !== entry.actions.Attack) return;
             entry.attacking = false;
             playModelAction(entry, 'Idle', 0.14);
           });
@@ -1910,7 +1955,7 @@
         parts.body = body;
         parts.face = face;
       } else if (kind === 'goblin') {
-        addBox(g, 0.62, 0.72, 0.42, 0, 0.65, 0, 0x76cc42, true);
+        const torso = addBox(g, 0.62, 0.72, 0.42, 0, 0.65, 0, 0x76cc42, true);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 14), mat(0x88e04e));
         head.position.y = 1.24;
         head.castShadow = true;
@@ -1928,8 +1973,11 @@
         const earR = earL.clone();
         earR.position.x = 0.40; earR.rotation.z = -1.1;
         g.add(earL, earR);
-        addBox(g, 0.16, 0.78, 0.16, 0.44, 0.78, 0.28, 0x995a2b, true).rotation.x = 0.65;
+        const club = addBox(g, 0.16, 0.78, 0.16, 0.44, 0.78, 0.28, 0x995a2b, true);
+        club.rotation.x = 0.65;
         parts.body = head;
+        parts.torso = torso;
+        parts.club = club;
       } else if (kind === 'demon') {
         const core = new THREE.Mesh(new THREE.SphereGeometry(0.48, 14, 14), mat(0xe63956));
         core.position.y = 2.0;
@@ -1977,10 +2025,31 @@
         cryL.position.set(-1.35, 2.75, 0); cryL.scale.y = 1.6;
         const cryR = cryL.clone(); cryR.position.x = 1.35;
         g.add(cryL, cryR);
-        addBox(g, 0.54, 1.88, 0.54, -1.38, 1.72, 0.16, 0x62b7cf, true);
-        addBox(g, 0.54, 1.88, 0.54, 1.38, 1.72, 0.16, 0x62b7cf, true);
+        const armL = addBox(g, 0.54, 1.88, 0.54, -1.38, 1.72, 0.16, 0x62b7cf, true);
+        const armR = addBox(g, 0.54, 1.88, 0.54, 1.38, 1.72, 0.16, 0x62b7cf, true);
         parts.body = head;
+        parts.cryL = cryL;
+        parts.cryR = cryR;
+        parts.armL = armL;
+        parts.armR = armR;
       }
+
+      const stats = computeEnemyStats(kind, state.level);
+      const hitRange = kind === 'troll' ? stats.range * 1.25 : stats.range * 1.05;
+      // Anel no chão que avisa o ataque antes do impacto (permite esquivar andando)
+      const telegraph = new THREE.Mesh(
+        new THREE.RingGeometry(0.25, hitRange, 28),
+        new THREE.MeshBasicMaterial({
+          color: kind === 'troll' ? 0xf97316 : 0xff4d6d,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide
+        })
+      );
+      telegraph.rotation.x = -Math.PI / 2;
+      telegraph.position.y = 0.08;
+      telegraph.visible = false;
+      g.add(telegraph);
 
       parent.add(g);
       const uiEl = document.createElement('div');
@@ -1988,8 +2057,15 @@
       uiEl.innerHTML = `<div class="enemy-bar-name"></div><div class="enemy-bar-bg"><div class="enemy-bar-fill"></div></div>`;
       worldLabels.appendChild(uiEl);
 
-      const stats = computeEnemyStats(kind, state.level);
-      const enemy = { kind, zone, homeX: x, homeZ: z, group: g, stats, hp: stats.maxHP, dead: false, respawnTimer: 0, atkTimer: 0, phase: Math.random() * Math.PI * 2, parts, uiEl };
+      const enemy = {
+        kind, zone, homeX: x, homeZ: z, group: g, stats, hp: stats.maxHP,
+        dead: false, respawnTimer: 0, atkTimer: 0,
+        windupTimer: 0,
+        windupDuration: kind === 'troll' ? 0.78 : 0.42,
+        strikeTimer: 0,
+        telegraph,
+        phase: Math.random() * Math.PI * 2, parts, uiEl
+      };
       enemies.push(enemy);
       return enemy;
     };
@@ -2040,6 +2116,7 @@
     };
 
     const setZone = (zoneName, spawnX = 0, spawnZ = -10, yaw = 0) => {
+      pendingAttack = null;
       state.zone = zoneName;
       roomGroup.visible = false;
       villageGroup.visible = zoneName === 'village';
@@ -2055,6 +2132,11 @@
         scene.fog = new THREE.FogExp2(0xcbe8ff, 0.0085);
         sunLight.color.setHex(0xfff6e5);
         sunLight.intensity = 1.45;
+        ambientLight.color.setHex(0xcbeeff);
+        ambientLight.groundColor.setHex(0x627358);
+        ambientLight.intensity = 0.92;
+        rimLight.color.setHex(0xa5e8ff);
+        rimLight.intensity = 0.5;
       } else if (zoneName === 'farm') {
         skyUniforms.topColor.value.setHex(0x1f8fa8);
         skyUniforms.midColor.value.setHex(0x8ce2d4);
@@ -2062,6 +2144,11 @@
         scene.fog = new THREE.FogExp2(0xbfe8de, 0.009);
         sunLight.color.setHex(0xfff2cc);
         sunLight.intensity = 1.35;
+        ambientLight.color.setHex(0xb5f0e2);
+        ambientLight.groundColor.setHex(0x4f6b50);
+        ambientLight.intensity = 0.9;
+        rimLight.color.setHex(0xffe599);
+        rimLight.intensity = 0.55;
       } else {
         skyUniforms.topColor.value.setHex(0x130e2b);
         skyUniforms.midColor.value.setHex(0x2c2159);
@@ -2069,6 +2156,11 @@
         scene.fog = new THREE.FogExp2(0x2c2254, 0.013);
         sunLight.color.setHex(0xd4c9ff);
         sunLight.intensity = 1.2;
+        ambientLight.color.setHex(0x7c72c4);
+        ambientLight.groundColor.setHex(0x282144);
+        ambientLight.intensity = 0.95;
+        rimLight.color.setHex(0x7ee8ff);
+        rimLight.intensity = 0.9;
       }
 
       player.visible = true;
@@ -2355,9 +2447,23 @@
       };
     });
 
-    // Combate e projéteis anime
+    // Combate, efeitos e game feel (hit-stop, knockback suave e tremor de câmera)
     const projectiles = [];
+    const slashFx = [];
     let swingTimer = 0;
+    let pendingAttack = null; // { timer, isSpecial, playerClass }
+    let camShakeTrauma = 0;   // 0..1 — tremor decrescente com curva quadrática
+    let hitStopTimer = 0;     // micro-pausa de impacto em segundos
+
+    const ATTACK_HIT_DELAYS = {
+      Guerreiro: 0.17,
+      Mago: 0.19,
+      Arqueiro: 0.16
+    };
+
+    const addCameraShake = (amount) => {
+      camShakeTrauma = Math.min(1, camShakeTrauma + amount);
+    };
 
     const findNearestEnemy = (maxDist) => {
       let best = null, bestD = maxDist;
@@ -2369,7 +2475,7 @@
       return best;
     };
 
-    const damageEnemy = (enemy, rawDmg, isMagic) => {
+    const damageEnemy = (enemy, rawDmg, isMagic, isSpecial = false) => {
       if (enemy.dead) return;
       const mitigation = isMagic ? enemy.stats.def * 0.25 : enemy.stats.def * 0.5;
       const dmg = Math.max(3, Math.round(rawDmg - mitigation));
@@ -2377,19 +2483,81 @@
       spawnBurst(enemy.group.position.x, enemy.kind === 'troll' ? 2.2 : 1.0, enemy.group.position.z, isMagic ? 0x5eeeff : 0xfde047);
       showToast(`${enemy.stats.name}: -${dmg}`, isMagic ? '#67e8f9' : '#fde047');
 
+      // Knockback por velocidade (mais natural que teleportar) e squash & stretch no impacto
       const dx = enemy.group.position.x - player.position.x;
       const dz = enemy.group.position.z - player.position.z;
       const len = Math.hypot(dx, dz) || 1;
-      enemy.group.position.x += (dx / len) * 0.45;
-      enemy.group.position.z += (dz / len) * 0.45;
+      const kbBase = enemy.kind === 'troll' ? 3.2 : 6.8;
+      const kbForce = kbBase * (isSpecial ? 1.45 : 1.0);
+      enemy.kbVx = (dx / len) * kbForce;
+      enemy.kbVz = (dz / len) * kbForce;
+      enemy.hitFlashTimer = 0.14;
+
+      addCameraShake(isSpecial ? 0.48 : 0.22);
+      // Micro hit-stop em ataques corpo a corpo ou especiais para dar peso ao golpe
+      if (!isMagic || isSpecial) {
+        hitStopTimer = Math.max(hitStopTimer, isSpecial ? 0.055 : 0.03);
+      }
 
       if (enemy.hp <= 0) {
         enemy.dead = true;
+        enemy.kbVx = 0;
+        enemy.kbVz = 0;
+        enemy.hitFlashTimer = 0;
+        enemy.windupTimer = 0;
+        enemy.strikeTimer = 0;
+        enemy.telegraph.visible = false;
+        enemy.group.scale.set(1, 1, 1);
+        enemy.group.rotation.x = 0;
         enemy.respawnTimer = enemy.kind === 'troll' ? 999999 : 12;
         enemy.group.visible = false;
         enemy.uiEl.style.display = 'none';
         addXpAndGold(enemy.stats.xp, enemy.stats.gold);
         registerKill(enemy.kind);
+      }
+    };
+
+    const executeAttackHit = (isSpecial = false) => {
+      if (state.mode !== 'playing') return;
+      const s = computePlayerStats(state.playerClass, state.level);
+      const fx = Math.sin(player.rotation.y);
+      const fz = Math.cos(player.rotation.y);
+
+      if (state.playerClass === 'Guerreiro') {
+        const range = isSpecial ? 4.2 : 3.2;
+        const dmg = Math.round(s.atk * (isSpecial ? 1.7 : 1.0));
+        const slashGeo = new THREE.RingGeometry(0.95, range * 0.9, 24, 1, 0, isSpecial ? Math.PI * 2 : Math.PI);
+        const slashMat = new THREE.MeshBasicMaterial({
+          color: isSpecial ? 0xffae2e : 0xffffff,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide
+        });
+        const slash = new THREE.Mesh(slashGeo, slashMat);
+        slash.rotation.x = -Math.PI / 2;
+        slash.rotation.z = -player.rotation.y;
+        slash.position.set(player.position.x, 1.05, player.position.z);
+        slash.scale.setScalar(0.85);
+        scene.add(slash);
+        slashFx.push({ mesh: slash, life: 0.2, maxLife: 0.2 });
+
+        for (const e of enemies) {
+          if (e.zone !== state.zone || e.dead) continue;
+          if (Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= range) {
+            damageEnemy(e, dmg, false, isSpecial);
+          }
+        }
+      } else {
+        const isMagic = state.playerClass === 'Mago';
+        const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 : 1.0));
+        const mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(isMagic ? (isSpecial ? 0.44 : 0.26) : 0.16, 1),
+          new THREE.MeshBasicMaterial({ color: isMagic ? 0x56f0ff : 0xffe066 })
+        );
+        mesh.position.set(player.position.x + fx * 0.8, 1.25, player.position.z + fz * 0.8);
+        scene.add(mesh);
+        const spd = isSpecial ? 23 : 19;
+        projectiles.push({ mesh, vx: fx * spd, vz: fz * spd, dmg, isMagic, isSpecial, life: 1.0 });
       }
     };
 
@@ -2405,7 +2573,6 @@
         state.attackCooldown = 0.48;
       }
 
-      const s = computePlayerStats(state.playerClass, state.level);
       const target = findNearestEnemy(state.playerClass === 'Guerreiro' ? 5 : 16);
       if (target) {
         player.rotation.y = Math.atan2(target.group.position.x - player.position.x, target.group.position.z - player.position.z);
@@ -2414,41 +2581,15 @@
       const activeGlb = glbModels[state.playerClass];
       if (activeGlb && activeGlb.actions.Attack) {
         playModelAction(activeGlb, 'Attack', 0.08);
-      }
-
-      const fx = Math.sin(player.rotation.y);
-      const fz = Math.cos(player.rotation.y);
-
-      if (state.playerClass === 'Guerreiro') {
-        const range = isSpecial ? 4.2 : 3.2;
-        const dmg = Math.round(s.atk * (isSpecial ? 1.7 : 1.0));
-        const slash = new THREE.Mesh(
-          new THREE.RingGeometry(0.95, range * 0.9, 24, 1, 0, isSpecial ? Math.PI * 2 : Math.PI),
-          new THREE.MeshBasicMaterial({ color: isSpecial ? 0xffae2e : 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
-        );
-        slash.rotation.x = -Math.PI / 2;
-        slash.rotation.z = -player.rotation.y;
-        slash.position.set(player.position.x, 1.05, player.position.z);
-        scene.add(slash);
-        setTimeout(() => scene.remove(slash), 180);
-
-        for (const e of enemies) {
-          if (e.zone !== state.zone || e.dead) continue;
-          if (Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= range) {
-            damageEnemy(e, dmg, false);
-          }
-        }
+        // Sincroniza o impacto com o pico visual da animação (já acelerada em 1,35x)
+        pendingAttack = {
+          timer: ATTACK_HIT_DELAYS[state.playerClass] ?? 0.17,
+          isSpecial,
+          playerClass: state.playerClass
+        };
       } else {
-        const isMagic = state.playerClass === 'Mago';
-        const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 : 1.0));
-        const mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(isMagic ? (isSpecial ? 0.44 : 0.26) : 0.16, 1),
-          new THREE.MeshBasicMaterial({ color: isMagic ? 0x56f0ff : 0xffe066 })
-        );
-        mesh.position.set(player.position.x + fx * 0.8, 1.25, player.position.z + fz * 0.8);
-        scene.add(mesh);
-        const spd = isSpecial ? 23 : 19;
-        projectiles.push({ mesh, vx: fx * spd, vz: fz * spd, dmg, isMagic, isSpecial, life: 1.0 });
+        // Fallback procedural: dispara imediatamente quando não há GLB carregado
+        executeAttackHit(isSpecial);
       }
     };
 
@@ -2471,9 +2612,26 @@
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
     };
 
-    joyBase.addEventListener('pointerdown', (e) => { e.stopPropagation(); joyPointerId = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoystick(e); });
+    const btnAttackEl = document.getElementById('btn-attack');
+    const btnSpecialEl = document.getElementById('btn-special');
+    const touchHintEl = document.querySelector('.touch-hint');
+
+    joyBase.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      joyPointerId = e.pointerId;
+      joyBase.setPointerCapture(e.pointerId);
+      joyBase.classList.add('active');
+      updateJoystick(e);
+    });
     joyBase.addEventListener('pointermove', (e) => { if (e.pointerId === joyPointerId) updateJoystick(e); });
-    const endJoy = (e) => { if (e.pointerId === joyPointerId) { joyPointerId = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = 'translate(0px, 0px)'; } };
+    const endJoy = (e) => {
+      if (e.pointerId === joyPointerId) {
+        joyPointerId = null;
+        joyVec.x = 0; joyVec.y = 0;
+        joyBase.classList.remove('active');
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      }
+    };
     joyBase.addEventListener('pointerup', endJoy);
     joyBase.addEventListener('pointercancel', endJoy);
 
@@ -2483,14 +2641,15 @@
     });
     window.addEventListener('pointermove', (e) => {
       if (e.pointerId !== camPointerId) return;
+      if (touchHintEl) touchHintEl.classList.add('hidden');
       camYaw -= (e.clientX - camLastX) * 0.008;
       camPitch = Math.max(0.12, Math.min(0.95, camPitch + (e.clientY - camLastY) * 0.006));
       camLastX = e.clientX; camLastY = e.clientY;
     });
     window.addEventListener('pointerup', (e) => { if (e.pointerId === camPointerId) camPointerId = null; });
 
-    document.getElementById('btn-attack').addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(false); });
-    document.getElementById('btn-special').addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(true); });
+    btnAttackEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(false); });
+    btnSpecialEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(true); });
     document.getElementById('btn-hp').addEventListener('pointerdown', (e) => { e.stopPropagation(); useHpPotion(); });
     document.getElementById('btn-mp').addEventListener('pointerdown', (e) => { e.stopPropagation(); useMpPotion(); });
     document.getElementById('btn-interact').onclick = () => { if (nearestNpc && !state.modalOpen) openNpcDialog(nearestNpc); };
@@ -2609,6 +2768,11 @@
       if (state.attackCooldown > 0) state.attackCooldown -= dt;
       if (state.specialCooldown > 0) state.specialCooldown -= dt;
       if (state.portalCooldown > 0) state.portalCooldown -= dt;
+      btnAttackEl.classList.toggle('cooldown', state.attackCooldown > 0);
+      btnSpecialEl.classList.toggle('cooldown', state.specialCooldown > 0 || state.mp < 12);
+      if (hitStopTimer > 0) hitStopTimer = Math.max(0, hitStopTimer - dt);
+      // Durante o hit-stop, reduz o tempo da simulação para dar peso ao impacto sem travar a câmera
+      const simDt = hitStopTimer > 0 ? dt * 0.12 : dt;
 
       // Movimento relativo à câmera
       let mx = joyVec.x, my = joyVec.y;
@@ -2618,16 +2782,17 @@
       if (keys.has('s') || keys.has('arrowdown')) my += 1;
       const mLen = Math.hypot(mx, my);
       let isMoving = false;
+      let moveSpeed = 6.4;
 
       if (!state.modalOpen && mLen > 0.08) {
         const nx = mx / Math.max(1, mLen), ny = my / Math.max(1, mLen);
         const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
         const worldX = -nx * cosY - ny * sinY;
         const worldZ = nx * sinY - ny * cosY;
-        const speed = keys.has('shift') ? 9.2 : 6.4;
+        moveSpeed = keys.has('shift') ? 9.2 : 6.4;
 
-        let nextX = player.position.x + worldX * speed * dt;
-        let nextZ = player.position.z + worldZ * speed * dt;
+        let nextX = player.position.x + worldX * moveSpeed * simDt;
+        let nextZ = player.position.z + worldZ * moveSpeed * simDt;
 
         if (state.zone === 'village') {
           const r = Math.hypot(nextX, nextZ);
@@ -2647,11 +2812,24 @@
         isMoving = true;
       }
 
+      if (pendingAttack) {
+        pendingAttack.timer -= simDt;
+        if (pendingAttack.timer <= 0) {
+          const atk = pendingAttack;
+          pendingAttack = null;
+          if (atk.playerClass === state.playerClass) executeAttackHit(atk.isSpecial);
+        }
+      }
+
       const activeGlb = glbModels[state.playerClass];
       if (activeGlb) {
-        activeGlb.mixer.update(dt);
+        activeGlb.mixer.update(simDt);
         if (!activeGlb.attacking) {
           playModelAction(activeGlb, isMoving ? 'Run' : 'Idle', 0.14);
+          // Sincroniza a cadência do Run com a velocidade real (evita pé deslizando)
+          if (isMoving && activeGlb.actions.Run) {
+            activeGlb.actions.Run.timeScale = 0.78 + 0.52 * ((moveSpeed / 6.4) * Math.min(1, mLen));
+          }
         }
       } else {
         const walkSwing = isMoving ? Math.sin(now * 10) * 0.45 : 0;
@@ -2661,10 +2839,25 @@
         grimoire.rotation.y = now * 1.1;
         staffGem.rotation.y = now * 2.1;
         if (swingTimer > 0) {
-          swingTimer -= dt;
+          swingTimer -= simDt;
           bodyRig.rotation.y = Math.sin((swingTimer / 0.22) * Math.PI) * 0.7;
         } else {
           bodyRig.rotation.y = 0;
+        }
+      }
+
+      // Efeitos de corte (expansão e fade suave sem setTimeout)
+      for (let i = slashFx.length - 1; i >= 0; i--) {
+        const fxItem = slashFx[i];
+        fxItem.life -= dt;
+        const progress = 1 - Math.max(0, fxItem.life / fxItem.maxLife);
+        fxItem.mesh.scale.setScalar(0.85 + progress * 0.37);
+        fxItem.mesh.material.opacity = Math.max(0, (1 - progress) * 0.9);
+        if (fxItem.life <= 0) {
+          scene.remove(fxItem.mesh);
+          fxItem.mesh.geometry.dispose();
+          fxItem.mesh.material.dispose();
+          slashFx.splice(i, 1);
         }
       }
 
@@ -2675,16 +2868,16 @@
       // Partículas de impacto
       for (let i = bursts.length - 1; i >= 0; i--) {
         const b = bursts[i];
-        b.life -= dt;
-        b.mesh.position.x += b.vx * dt;
-        b.mesh.position.y += b.vy * dt;
-        b.mesh.position.z += b.vz * dt;
-        b.vy -= 9 * dt;
+        b.life -= simDt;
+        b.mesh.position.x += b.vx * simDt;
+        b.mesh.position.y += b.vy * simDt;
+        b.mesh.position.z += b.vz * simDt;
+        b.vy -= 9 * simDt;
         b.mesh.scale.setScalar(Math.max(0.01, b.life / 0.35));
         if (b.life <= 0) { scene.remove(b.mesh); bursts.splice(i, 1); }
       }
 
-      // Câmera orbital
+      // Câmera orbital + screen shake quadrático
       const camDist = 8.4;
       const ty = player.position.y + 1.6;
       const cx = player.position.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
@@ -2692,14 +2885,20 @@
       const cz = player.position.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
       camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-10 * dt));
       camera.lookAt(player.position.x, ty, player.position.z);
+      if (camShakeTrauma > 0) {
+        const shake = camShakeTrauma * camShakeTrauma * 0.35;
+        camera.position.x += (Math.random() * 2 - 1) * shake;
+        camera.position.y += (Math.random() * 2 - 1) * shake;
+        camShakeTrauma = Math.max(0, camShakeTrauma - 2.6 * dt);
+      }
 
       // Projéteis
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
-        p.life -= dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.z += p.vz * dt;
-        p.mesh.rotation.y += 12 * dt;
+        p.life -= simDt;
+        p.mesh.position.x += p.vx * simDt;
+        p.mesh.position.z += p.vz * simDt;
+        p.mesh.rotation.y += 12 * simDt;
         let hit = false;
         for (const e of enemies) {
           if (e.zone !== state.zone || e.dead) continue;
@@ -2708,11 +2907,11 @@
               for (const ao of enemies) {
                 if (ao.zone === state.zone && !ao.dead &&
                   Math.hypot(ao.group.position.x - p.mesh.position.x, ao.group.position.z - p.mesh.position.z) < 3.6) {
-                  damageEnemy(ao, p.dmg, true);
+                  damageEnemy(ao, p.dmg, true, true);
                 }
               }
             } else {
-              damageEnemy(e, p.dmg, p.isMagic);
+              damageEnemy(e, p.dmg, p.isMagic, p.isSpecial);
             }
             hit = true;
             break;
@@ -2727,10 +2926,15 @@
         if (e.dead) {
           e.uiEl.style.display = 'none';
           if (e.kind !== 'troll') {
-            e.respawnTimer -= dt;
+            e.respawnTimer -= simDt;
             if (e.respawnTimer <= 0) {
               e.stats = computeEnemyStats(e.kind, state.level);
               e.hp = e.stats.maxHP; e.dead = false;
+              e.kbVx = 0; e.kbVz = 0; e.hitFlashTimer = 0;
+              e.windupTimer = 0; e.strikeTimer = 0;
+              e.telegraph.visible = false;
+              e.group.scale.set(1, 1, 1);
+              e.group.rotation.x = 0;
               e.group.position.set(e.homeX, 0, e.homeZ);
               e.group.visible = true;
             }
@@ -2738,51 +2942,162 @@
           continue;
         }
 
+        // Aplica knockback suave com atrito exponencial respeitando os limites da arena
+        if (e.kbVx || e.kbVz) {
+          const nextEx = e.group.position.x + e.kbVx * simDt;
+          const nextEz = e.group.position.z + e.kbVz * simDt;
+          const maxR = state.zone === 'boss' ? 13.8 : 33;
+          const er = Math.hypot(nextEx, nextEz);
+          if (er > maxR) {
+            e.group.position.x = (nextEx / er) * maxR;
+            e.group.position.z = (nextEz / er) * maxR;
+          } else {
+            e.group.position.x = nextEx;
+            e.group.position.z = nextEz;
+          }
+          const drag = Math.exp(-12 * simDt);
+          e.kbVx *= drag;
+          e.kbVz *= drag;
+          if (Math.hypot(e.kbVx, e.kbVz) < 0.08) { e.kbVx = 0; e.kbVz = 0; }
+        }
+
+        // Squash & stretch de impacto
+        if (e.hitFlashTimer > 0) {
+          e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+          const s = (e.hitFlashTimer / 0.14) * 0.22;
+          e.group.scale.set(1 + s, Math.max(0.6, 1 - s * 0.8), 1 + s);
+          if (e.hitFlashTimer <= 0) e.group.scale.set(1, 1, 1);
+        }
+
         if (e.kind === 'slime') {
           const hop = Math.abs(Math.sin(now * 4 + e.phase)) * 0.36;
           e.parts.body.position.y = 0.54 + hop;
           e.parts.face.position.y = 0.56 + hop;
+          if (e.windupTimer <= 0) {
+            e.parts.body.scale.set(1.12 - hop * 0.25, 0.88 + hop * 0.45, 1.12 - hop * 0.25);
+          }
         } else if (e.kind === 'demon') {
           e.parts.wingL.rotation.z = Math.sin(now * 9 + e.phase) * 0.45;
           e.parts.wingR.rotation.z = -Math.sin(now * 9 + e.phase) * 0.45;
           e.group.position.y = Math.sin(now * 2.5 + e.phase) * 0.25;
+        } else if (e.kind === 'troll') {
+          e.parts.cryL.rotation.y = now * 1.4;
+          e.parts.cryR.rotation.y = -now * 1.4;
         }
 
         const dx = player.position.x - e.group.position.x;
         const dz = player.position.z - e.group.position.z;
         const dist = Math.hypot(dx, dz);
-        if (e.atkTimer > 0) e.atkTimer -= dt;
+        const hitRange = e.kind === 'troll' ? e.stats.range * 1.25 : e.stats.range * 1.05;
+        if (e.atkTimer > 0) e.atkTimer -= simDt;
 
-        if (!state.modalOpen && dist <= e.stats.aggro) {
-          e.group.rotation.y = Math.atan2(dx, dz);
-          if (dist > e.stats.range) {
-            e.group.position.x += (dx / dist) * e.stats.speed * dt;
-            e.group.position.z += (dz / dist) * e.stats.speed * dt;
-          } else if (e.atkTimer <= 0) {
-            e.atkTimer = 1.45;
-            const ps = computePlayerStats(state.playerClass, state.level);
-            if (Math.random() < getMissChance(ps.spd)) {
-              showToast(`MISS! (${e.stats.name})`, '#a5f3fc');
+        // Estado 1: telegrafia (windup) antes do impacto — jogador pode sair do anel
+        if (e.windupTimer > 0) {
+          e.windupTimer -= simDt;
+          const p = 1 - Math.max(0, e.windupTimer / e.windupDuration);
+          e.telegraph.visible = true;
+          e.telegraph.scale.setScalar(0.35 + p * 0.65);
+          e.telegraph.material.opacity = 0.35 + p * 0.45;
+
+          if (e.kind === 'slime') {
+            e.parts.body.scale.set(1.26, 0.65, 1.26);
+          } else if (e.kind === 'goblin') {
+            e.parts.club.rotation.x = 0.65 - p * 1.45;
+          } else if (e.kind === 'demon') {
+            e.group.rotation.x = -p * 0.35;
+          } else if (e.kind === 'troll') {
+            e.parts.armL.rotation.x = -p * 2.2;
+            e.parts.armR.rotation.x = -p * 2.2;
+          }
+
+          if (e.windupTimer <= 0) {
+            e.telegraph.visible = false;
+            e.atkTimer = e.kind === 'troll' ? 1.85 : 1.45;
+            e.strikeTimer = 0.22;
+
+            if (e.kind === 'troll') {
+              // Onda de choque no chão do golpe pesado do chefe Troll
+              const waveGeo = new THREE.RingGeometry(0.6, e.stats.range * 1.25, 28);
+              const waveMat = new THREE.MeshBasicMaterial({ color: 0x7ee8ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+              const wave = new THREE.Mesh(waveGeo, waveMat);
+              wave.rotation.x = -Math.PI / 2;
+              wave.position.set(e.group.position.x, 0.14, e.group.position.z);
+              wave.scale.setScalar(0.45);
+              scene.add(wave);
+              slashFx.push({ mesh: wave, life: 0.28, maxLife: 0.28 });
+              addCameraShake(0.55);
+            }
+
+            if (dist > hitRange) {
+              showToast('Esquivou!', '#86efac');
             } else {
-              const dmg = Math.max(2, e.stats.atk - Math.round(ps.def * 0.65));
-              state.hp = Math.max(0, state.hp - dmg);
-              showToast(`-${dmg} HP`, '#fca5a5');
-              updateHud();
-              if (state.hp <= 0) {
-                state.hp = Math.max(1, Math.round(ps.maxHP * 0.5));
-                state.mp = ps.maxMP;
-                showToast('Você caiu! Voltando à Vila...', '#fb923c');
-                setZone('village', 0, -11, 0);
+              const ps = computePlayerStats(state.playerClass, state.level);
+              if (Math.random() < getMissChance(ps.spd)) {
+                showToast(`MISS! (${e.stats.name})`, '#a5f3fc');
+              } else {
+                const dmg = Math.max(2, e.stats.atk - Math.round(ps.def * 0.65));
+                state.hp = Math.max(0, state.hp - dmg);
+                addCameraShake(e.kind === 'troll' ? 0.55 : 0.36);
+                showToast(`-${dmg} HP`, '#fca5a5');
+                updateHud();
+                if (state.hp <= 0) {
+                  state.hp = Math.max(1, Math.round(ps.maxHP * 0.5));
+                  state.mp = ps.maxMP;
+                  showToast('Você caiu! Voltando à Vila...', '#fb923c');
+                  setZone('village', 0, -11, 0);
+                }
               }
             }
           }
+        // Estado 2: recuperação do golpe (strike)
+        } else if (e.strikeTimer > 0) {
+          e.strikeTimer -= simDt;
+          if (e.kind === 'goblin') {
+            e.parts.club.rotation.x = 1.35;
+          } else if (e.kind === 'demon') {
+            e.group.rotation.x = 0.28;
+          } else if (e.kind === 'troll') {
+            e.parts.armL.rotation.x = 0.85;
+            e.parts.armR.rotation.x = 0.85;
+          }
+          if (e.strikeTimer <= 0) {
+            e.group.rotation.x = 0;
+            if (e.kind === 'goblin') { e.parts.club.rotation.x = 0.65; e.parts.torso.rotation.z = 0; }
+            if (e.kind === 'troll') { e.parts.armL.rotation.x = 0; e.parts.armR.rotation.x = 0; }
+          }
+        // Estado 3: perseguição / retorno à base
+        } else if (!state.modalOpen && dist <= e.stats.aggro) {
+          e.telegraph.visible = false;
+          e.group.rotation.y = Math.atan2(dx, dz);
+          if (dist > e.stats.range) {
+            e.group.position.x += (dx / dist) * e.stats.speed * simDt;
+            e.group.position.z += (dz / dist) * e.stats.speed * simDt;
+            if (e.kind === 'goblin') {
+              e.parts.torso.rotation.z = Math.sin(now * 10 + e.phase) * 0.12;
+              e.parts.club.rotation.x = 0.65 + Math.sin(now * 10 + e.phase) * 0.25;
+            } else if (e.kind === 'troll') {
+              const march = Math.sin(now * 5.2 + e.phase) * 0.42;
+              e.parts.armL.rotation.x = march;
+              e.parts.armR.rotation.x = -march;
+            }
+          } else if (e.atkTimer <= 0) {
+            e.windupTimer = e.windupDuration;
+            if (e.kind === 'goblin') e.parts.torso.rotation.z = 0;
+          }
         } else {
+          e.telegraph.visible = false;
           const hx = e.homeX - e.group.position.x, hz = e.homeZ - e.group.position.z;
           const hd = Math.hypot(hx, hz);
           if (hd > 0.4) {
-            e.group.position.x += (hx / hd) * e.stats.speed * 0.6 * dt;
-            e.group.position.z += (hz / hd) * e.stats.speed * 0.6 * dt;
+            e.group.position.x += (hx / hd) * e.stats.speed * 0.6 * simDt;
+            e.group.position.z += (hz / hd) * e.stats.speed * 0.6 * simDt;
             e.group.rotation.y = Math.atan2(hx, hz);
+          } else if (e.kind === 'goblin') {
+            e.parts.torso.rotation.z = 0;
+            e.parts.club.rotation.x = 0.65;
+          } else if (e.kind === 'troll') {
+            e.parts.armL.rotation.x = 0;
+            e.parts.armR.rotation.x = 0;
           }
         }
 
