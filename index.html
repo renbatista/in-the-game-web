@@ -3275,6 +3275,7 @@
         const hitRange = e.kind === 'troll' ? e.stats.range * 1.25 : e.stats.range * 1.05;
         if (e.atkTimer > 0) e.atkTimer -= simDt;
         let moving = false;
+        let moveRate = 1;
 
         // Estado 1: telegrafia (windup) antes do impacto — jogador pode sair do anel
         if (e.windupTimer > 0) {
@@ -3362,6 +3363,7 @@
           e.group.rotation.y = Math.atan2(dx, dz);
           if (dist > e.stats.range) {
             moving = true;
+            moveRate = 1.0;
             e.group.position.x += (dx / dist) * e.stats.speed * simDt;
             e.group.position.z += (dz / dist) * e.stats.speed * simDt;
             if (!e.glb) {
@@ -3385,6 +3387,7 @@
           const hd = Math.hypot(hx, hz);
           if (hd > 0.4) {
             moving = true;
+            moveRate = 0.62;
             e.group.position.x += (hx / hd) * e.stats.speed * 0.6 * simDt;
             e.group.position.z += (hz / hd) * e.stats.speed * 0.6 * simDt;
             e.group.rotation.y = Math.atan2(hx, hz);
@@ -3401,6 +3404,10 @@
 
         if (e.glb && e.windupTimer <= 0 && e.strikeTimer <= 0) {
           playEnemyAction(e, moving ? 'Run' : 'Idle', 0.14);
+          // Ajusta a cadência da corrida ao retorno lento à base (reduz deslizamento do pé)
+          if (moving && e.glb.actions.Run) {
+            e.glb.actions.Run.timeScale = moveRate;
+          }
         }
 
         const headY = e.kind === 'troll' ? 4.1 : (e.kind === 'demon' ? 2.8 : (e.kind === 'goblin' ? 1.85 : 1.35));
