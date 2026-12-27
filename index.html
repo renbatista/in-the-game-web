@@ -907,24 +907,59 @@
       return toonMat;
     };
 
-    // Contorno inverted hull compatível com esqueleto (SkinnedMesh)
+    // Calcula normais médias por posição 3D para evitar rachaduras de contorno nas costuras de UV
+    const ensureSmoothOutlineNormals = (geometry) => {
+      if (!geometry || geometry.attributes.aSmoothNormal) return;
+      const posAttr = geometry.attributes.position;
+      const normAttr = geometry.attributes.normal;
+      if (!posAttr || !normAttr) return;
+
+      const count = posAttr.count;
+      const normalMap = new Map();
+
+      // Soma as normais de vértices que ocupam a mesma posição 3D (ignora quebras de UV)
+      for (let i = 0; i < count; i++) {
+        const key = `${Math.round(posAttr.getX(i) * 10000)}_${Math.round(posAttr.getY(i) * 10000)}_${Math.round(posAttr.getZ(i) * 10000)}`;
+        let acc = normalMap.get(key);
+        if (!acc) {
+          acc = [0, 0, 0];
+          normalMap.set(key, acc);
+        }
+        acc[0] += normAttr.getX(i);
+        acc[1] += normAttr.getY(i);
+        acc[2] += normAttr.getZ(i);
+      }
+
+      const outArr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const key = `${Math.round(posAttr.getX(i) * 10000)}_${Math.round(posAttr.getY(i) * 10000)}_${Math.round(posAttr.getZ(i) * 10000)}`;
+        const acc = normalMap.get(key);
+        const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+        outArr[i * 3] = acc[0] / len;
+        outArr[i * 3 + 1] = acc[1] / len;
+        outArr[i * 3 + 2] = acc[2] / len;
+      }
+      geometry.setAttribute('aSmoothNormal', new THREE.BufferAttribute(outArr, 3));
+    };
+
+    // Contorno inverted hull compatível com esqueleto (SkinnedMesh) sem abrir costuras de UV
     const createAnimeOutlineMaterial = (colorHex, width) => {
       const outMat = new THREE.MeshLambertMaterial({
         color: 0x000000,
         emissive: colorHex,
         side: THREE.BackSide
       });
-      outMat.customProgramCacheKey = () => 'anime-outline-v1';
+      outMat.customProgramCacheKey = () => 'anime-outline-v2';
       outMat.onBeforeCompile = (shader) => {
         shader.uniforms.uOutlineWidth = { value: width };
         shader.vertexShader = shader.vertexShader.replace(
           'void main() {',
-          'uniform float uOutlineWidth;\nvoid main() {'
+          'attribute vec3 aSmoothNormal;\nuniform float uOutlineWidth;\nvoid main() {'
         );
         shader.vertexShader = shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          transformed += normalize(objectNormal) * uOutlineWidth;`
+          transformed += normalize(aSmoothNormal) * uOutlineWidth;`
         );
       };
       return outMat;
@@ -946,6 +981,7 @@
           ? mesh.material.map((m) => toAnimeGlbMaterial(m, { rimColor, rimStrength }))
           : toAnimeGlbMaterial(mesh.material, { rimColor, rimStrength });
 
+        ensureSmoothOutlineNormals(mesh.geometry);
         const outlineMat = createAnimeOutlineMaterial(outlineColor, rawHeight * outlineFactor);
         let outline;
         if (mesh.isSkinnedMesh) {
