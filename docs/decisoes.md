@@ -18,3 +18,14 @@ manual em Status pode fixar qualquer modo e é salva em `localStorage`.
   de 85% faz o personagem correr. Arrastar o cenário gira a câmera.
 - Classes no `body` controlam a visibilidade dos comandos. As dicas de PC
   desaparecem após oito segundos e reaparecem ao abrir o status.
+
+## HUD e mochila em pergaminho
+
+Estilo aprovado pelo Renan em 28/12/2026. O HUD e o menu usam pergaminho creme,
+madeira facetada, folhas verdes e selo de cera em CSS, acompanhando a direção
+visual da natureza Quaternius. Os controles mantêm os modos de entrada existentes.
+
+A mochila pausa a simulação enquanto estiver aberta. Poções compartilham as
+quantidades existentes do jogo. Equipamentos registram seus bônus no status
+exibido nesta etapa, sem alterar o combate. Crítico é um valor informativo por
+classe. Cristal e Chave ficam reservados para uso futuro.

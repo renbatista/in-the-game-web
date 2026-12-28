@@ -718,6 +718,258 @@
       flex-wrap: wrap;
       margin-bottom: 10px;
     }
+    /* Pergaminho do HUD e da mochila */
+    :root {
+      --paper: #f5dca3;
+      --paper-light: #ffe9b7;
+      --ink: #4b2b19;
+      --burn: #a45e2d;
+      --wood: #82451f;
+      --leaf: #42b957;
+    }
+    .parchment {
+      color: var(--ink);
+      background: radial-gradient(ellipse at 18% 12%, #d7aa693d 0 12%, transparent 27%),
+        radial-gradient(ellipse at 83% 78%, #c18b503b 0 10%, transparent 28%),
+        linear-gradient(135deg, var(--paper-light), var(--paper) 65%, #e8c286);
+      border: 2px solid var(--burn);
+      box-shadow: inset 0 0 0 2px #f8cb7b, 0 4px 0 #75441f80, 0 6px 14px #25140740;
+    }
+    .hud-top-left.parchment {
+      width: min(235px, 48vw);
+      padding: 9px 11px 10px;
+      border-radius: 12px 7px 13px 8px;
+      backdrop-filter: none;
+    }
+    .hud-header { justify-content: flex-start; gap: 8px; color: var(--ink); }
+    .hero-portrait {
+      display: block;
+      position: relative;
+      flex: none;
+      width: 37px;
+      height: 37px;
+      overflow: hidden;
+      border: 2px solid #985a29;
+      border-radius: 50%;
+      background: linear-gradient(140deg, #e6b95d 50%, #c58b3d 50%);
+    }
+    .hero-portrait::before {
+      content: "";
+      position: absolute;
+      width: 42%;
+      height: 43%;
+      top: 13%;
+      left: 29%;
+      border-radius: 45% 45% 38% 38%;
+      background: linear-gradient(155deg, #795039 0 36%, #f4bf79 37%);
+    }
+    .hero-portrait::after {
+      content: "";
+      position: absolute;
+      width: 80%;
+      height: 42%;
+      bottom: -5%;
+      left: 10%;
+      border-radius: 45% 45% 0 0;
+      background: linear-gradient(120deg, #426ca4 45%, #28446e 46%);
+    }
+    .hud-top-left .bar { background: #9b734b55; border-color: #93602c; height: 14px; }
+    .hud-top-left .bar.xp { height: 8px; margin-bottom: 0; }
+    .hud-top-left .bar.xp .bar-label { display: none; }
+    .hud-top-left .bar-fill.hp { background: linear-gradient(90deg, #b82436, #ef5146); }
+    .hud-top-left .bar-fill.mp { background: linear-gradient(90deg, #1764b7, #36a9ec); }
+    .hud-top-left .bar-fill.xp { background: #d69616; }
+    .hud-top-left .bar-label { text-shadow: 0 1px 2px #45200f; }
+    .hud-objective {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(300px, 30vw);
+      padding: 6px 12px;
+      border-radius: 8px 12px 7px 11px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .hud-objective .hud-quest-title { color: #79451e; }
+    .hud-objective .hud-zone-badge { color: #70491f; }
+    .hud-top-right.parchment {
+      max-width: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 9px 13px 8px 12px;
+      backdrop-filter: none;
+    }
+    #hud-gold { font-weight: 900; white-space: nowrap; }
+    .parchment .mini-btn, .bag-button {
+      background: linear-gradient(150deg, #b57836 50%, #90501f 51%);
+      color: #fff2d3;
+      border: 2px solid #75421f;
+      border-radius: 8px;
+      font-weight: 850;
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+    #btn-stats { pointer-events: auto; }
+    #joystick-base {
+      background: #68401e70;
+      border-color: #e1b16b9c;
+      box-shadow: inset 0 0 0 3px #75451e50;
+    }
+    #joystick-base.active { background: #75451e99; border-color: #ffe0a1; }
+    #joystick-knob { background: linear-gradient(140deg, #e7b56b 48%, #a4672d 49%); border-color: #f3cf89; }
+    .touch-btn {
+      border: 3px solid #75421f;
+      box-shadow: inset 0 3px 0 #ffffff40, 0 4px 0 #603619, 0 5px 9px #2e160b50;
+      text-shadow: 0 1px 2px #4b2b19;
+    }
+    .action-cluster { grid-template-columns: repeat(2, 76px); gap: 10px; }
+    #btn-attack { width: 80px; height: 80px; background: linear-gradient(145deg, #ef5948 48%, #bd292e 49%); }
+    #btn-special { width: 72px; height: 72px; font-size: 10px; background: linear-gradient(145deg, #329fe8 48%, #1863ad 49%); }
+    #btn-jump { width: 68px; height: 68px; color: #48280f; text-shadow: none; background: linear-gradient(145deg, #ffda60 48%, #d89a25 49%); }
+    #btn-hp { background: linear-gradient(145deg, #69bc5a 48%, #32844a 49%); }
+    #btn-mp { background: linear-gradient(145deg, #54b8e9 48%, #2775b6 49%); }
+    #quick-items {
+      position: absolute;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 5px;
+      padding: 5px;
+      border-radius: 9px;
+    }
+    #quick-items button {
+      pointer-events: auto;
+      border: 1px solid #98612b;
+      border-radius: 6px;
+      background: #e4b66c;
+      color: var(--ink);
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    @media (max-width: 650px), (max-height: 420px) and (max-width: 740px) {
+      #quick-items { display: none; }
+    }
+    @media (max-width: 650px) {
+      .hud-objective { top: max(85px, calc(env(safe-area-inset-top) + 75px)); width: min(280px, 75vw); font-size: 10px; }
+      .hud-top-left.parchment { padding: 5px 7px; }
+      .hud-top-right.parchment { flex-direction: column; gap: 4px; padding: 5px; }
+    }
+    html:has(body.bag-open), body.bag-open { touch-action: pan-y; }
+    #ov-stats { z-index: 36; background: #26170fb0; backdrop-filter: none; overflow-y: auto; align-items: safe center; }
+    .scroll-paper {
+      position: relative;
+      width: min(800px, 100%);
+      margin: auto;
+      padding: 24px 24px 22px;
+      border-radius: 13px 9px 16px 10px;
+      touch-action: pan-y;
+    }
+    .scroll-roll {
+      position: absolute;
+      left: -5px;
+      right: -5px;
+      height: 14px;
+      border: 2px solid #74401d;
+      border-radius: 9px;
+      background: linear-gradient(0deg, #75401e 0 25%, #a8622b 26% 65%, #c48343 66%);
+      box-shadow: 0 2px 0 #63361660;
+      pointer-events: none;
+    }
+    .scroll-roll.top { top: -6px; }
+    .scroll-roll.bottom { bottom: -6px; }
+    .scroll-leaf {
+      position: absolute;
+      width: 23px;
+      height: 16px;
+      background: linear-gradient(135deg, #70d66b 48%, #299844 49%);
+      clip-path: polygon(0 55%, 23% 10%, 75% 0, 100% 45%, 68% 88%, 20% 100%);
+      pointer-events: none;
+    }
+    .scroll-leaf.one { top: 4px; left: 9px; transform: rotate(-25deg); }
+    .scroll-leaf.two { bottom: 3px; right: 9px; transform: rotate(150deg); }
+    .wax-seal {
+      width: 28px;
+      height: 28px;
+      flex: none;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #e54e3f 48%, #ad2929 49%);
+      border: 3px solid #a52c28;
+      box-shadow: inset 0 0 0 2px #ef7460;
+    }
+    .bag-header { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+    .bag-header h2 { flex: 1; margin: 0; font-size: clamp(20px, 4vw, 29px); color: var(--ink); }
+    .bag-layout { display: grid; grid-template-columns: minmax(155px, 0.8fr) minmax(0, 2fr); gap: 16px; }
+    .bag-profile { border: 1px solid #b77a3c; border-radius: 10px; padding: 10px; background: #ffedbd55; }
+    .bag-profile .hero-portrait { width: 56px; height: 56px; margin: 0 auto 6px; }
+    .bag-profile h3 { margin: 0; text-align: center; font-size: 16px; }
+    #stats-detail { margin: 8px 0 0; font-size: 12px; line-height: 1.55; }
+    .bag-tabs { display: flex; gap: 5px; margin-bottom: 10px; }
+    .bag-tab, .bag-item {
+      color: var(--ink);
+      background: #eac487;
+      border: 1.5px solid #a86a31;
+      border-radius: 8px;
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .bag-tab { padding: 6px 12px; font-size: 13px; }
+    .bag-tab[aria-selected="true"] { background: #fff0c2; border-color: #6c421f; }
+    .bag-tab:disabled { opacity: 0.55; cursor: default; }
+    #bag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .bag-item { min-width: 0; padding: 7px 3px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .bag-item[aria-pressed="true"] { outline: 2px solid #25b94e; outline-offset: -2px; background: #f6df9e; }
+    .item-shape {
+      display: block;
+      width: 27px;
+      height: 27px;
+      background: linear-gradient(135deg, #71c7e2 48%, #397da8 49%);
+      clip-path: polygon(50% 0, 95% 25%, 85% 80%, 50% 100%, 10% 75%, 5% 25%);
+    }
+    .item-shape[data-type="equipment"] { background: linear-gradient(135deg, #e6c17a 48%, #a36931 49%); clip-path: polygon(42% 0, 65% 0, 65% 52%, 90% 52%, 90% 68%, 60% 68%, 60% 100%, 40% 100%, 40% 68%, 10% 68%, 10% 52%, 42% 52%); }
+    .item-shape[data-type="consumable"] { background: linear-gradient(135deg, #ed7761 48%, #b83835 49%); clip-path: polygon(35% 0, 65% 0, 65% 27%, 90% 48%, 90% 85%, 75% 100%, 25% 100%, 10% 85%, 10% 48%, 35% 27%); }
+    .item-shape[data-id="shield"] { clip-path: polygon(50% 0, 95% 18%, 88% 65%, 50% 100%, 12% 65%, 5% 18%); }
+    .item-shape[data-id="armor"] { clip-path: polygon(25% 0, 40% 12%, 60% 12%, 75% 0, 100% 25%, 78% 45%, 80% 100%, 20% 100%, 22% 45%, 0 25%); }
+    .item-shape[data-id="boots"] { clip-path: polygon(20% 0, 65% 0, 65% 58%, 95% 72%, 100% 95%, 10% 95%); }
+    .item-shape[data-id="fruit"] { background: linear-gradient(135deg, #ffab46 48%, #df6631 49%); clip-path: polygon(48% 13%, 65% 0, 90% 0, 70% 22%, 57% 25%, 80% 28%, 100% 48%, 88% 85%, 65% 100%, 35% 100%, 8% 82%, 0 48%, 20% 27%, 45% 25%); }
+    .item-shape[data-id="crystal"] { background: linear-gradient(135deg, #87e6ef 48%, #3286ba 49%); }
+    .item-shape[data-id="key"] { background: linear-gradient(135deg, #f6ce57 48%, #ba8430 49%); clip-path: polygon(30% 0, 70% 0, 90% 20%, 70% 42%, 60% 42%, 60% 65%, 90% 65%, 90% 82%, 60% 82%, 60% 100%, 40% 100%, 40% 42%, 25% 42%, 10% 20%); }
+    .item-shape[data-id="mana"] { background: linear-gradient(135deg, #69c7f4 48%, #2675bb 49%); }
+    #item-detail { margin-top: 10px; padding: 9px; border: 1px solid #b77a3c; border-radius: 9px; background: #ffedbd66; font-size: 13px; }
+    #item-detail p { margin: 3px 0 8px; }
+    .scroll-paper .bag-button { font-size: 12px; }
+    .scroll-paper .bag-button:disabled { opacity: 0.55; cursor: default; }
+    .bag-pane[hidden] { display: none; }
+    .scroll-paper select { color: var(--ink); background: #ffe8b4; border: 1px solid #a86a31; border-radius: 6px; }
+    .scroll-paper .btn { color: var(--ink); background: #eac487; border-color: #a86a31; }
+    @media (max-width: 600px) {
+      .scroll-paper { padding: 18px 12px; }
+      .bag-layout { grid-template-columns: 1fr; gap: 9px; }
+      .bag-profile .hero-portrait { float: left; width: 36px; height: 36px; margin: 0 8px 0 0; }
+      .bag-profile h3 { text-align: left; }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      #ov-stats { padding: 8px 16px; }
+      .scroll-paper { padding: 12px 15px; }
+      .bag-header { margin-bottom: 4px; }
+      .bag-header h2 { font-size: 21px; }
+      .scroll-paper .bag-button { padding: 5px 9px; }
+      .bag-profile { padding: 6px; }
+      .bag-profile .hero-portrait { width: 34px; height: 34px; }
+      .bag-item { padding: 2px; gap: 1px; font-size: 10px; line-height: 1.1; }
+      .item-shape { width: 16px; height: 16px; }
+      #bag-grid { gap: 4px; }
+      .bag-tabs { margin-bottom: 5px; }
+      .bag-tab { padding: 4px 10px; }
+      #item-detail { margin-top: 5px; padding: 5px; }
+      #stats-detail { margin-top: 4px; line-height: 1.35; }
+    }
   </style>
 </head>
 <body class="selecting">
@@ -728,24 +980,24 @@
 
   <!-- HUD de jogo -->
   <div id="hud">
-    <div class="hud-top-left">
+    <div class="hud-top-left parchment">
       <div class="hud-header">
-        <span id="hud-class-level">Mago · Nv 1/10</span>
-        <button class="mini-btn" id="btn-stats">Status</button>
+        <span class="hero-portrait" aria-hidden="true"></span>
+        <span>Aventureiro<br><span id="hud-class-level">Mago · Nv 1/10</span></span>
       </div>
       <div class="bar"><div class="bar-fill hp" id="bar-hp"></div><div class="bar-label" id="lbl-hp">85/85</div></div>
       <div class="bar"><div class="bar-fill mp" id="bar-mp"></div><div class="bar-label" id="lbl-mp">95/95</div></div>
       <div class="bar xp"><div class="bar-fill xp" id="bar-xp"></div><div class="bar-label" id="lbl-xp">XP 0/40</div></div>
-      <div class="hud-gold-row">
-        <span id="hud-gold">Ouro: 30</span>
-        <span id="hud-potions">HP: 2 · MP: 1</span>
-      </div>
     </div>
 
-    <div class="hud-top-right">
+    <div class="hud-objective parchment" id="hud-objective">
       <div class="hud-quest-title">MISSÃO ATUAL</div>
       <div id="hud-quest">Fale com o Mestre da Vila.</div>
       <div class="hud-zone-badge" id="hud-zone">📍 Vila Cercada</div>
+    </div>
+    <div class="hud-top-right parchment">
+      <span id="hud-gold">Ouro: 30</span>
+      <button class="mini-btn" id="btn-stats">MOCHILA</button>
     </div>
   </div>
 
@@ -755,10 +1007,15 @@
     <button id="btn-interact">Falar</button>
     <div class="action-cluster">
       <button class="touch-btn" id="btn-hp">HP<br><span id="lbl-btn-hp">2</span></button>
-      <button class="touch-btn" id="btn-special">ESP<br><span>12MP</span></button>
+      <button class="touch-btn" id="btn-special">ESPECIAL<br><span>12MP</span></button>
       <button class="touch-btn" id="btn-mp">MP<br><span id="lbl-btn-mp">1</span></button>
       <button class="touch-btn" id="btn-jump">PULAR</button>
       <button class="touch-btn" id="btn-attack">ATACAR</button>
+    </div>
+    <div id="quick-items" class="parchment" aria-label="Itens rápidos">
+      <button data-quick="potion">Poção <span id="quick-potion">3</span></button>
+      <button data-quick="mana">Mana <span id="quick-mana">1</span></button>
+      <button data-quick="fruit">Fruta <span id="quick-fruit">5</span></button>
     </div>
     <div class="touch-hint">Arraste a tela para girar a câmera</div>
   </div>
@@ -812,25 +1069,55 @@
     </div>
   </div>
 
-  <!-- Modal Status / Troca de Classe -->
+  <!-- Mochila e status -->
   <div class="overlay" id="ov-stats">
-    <div class="card">
-      <h2>Status do Personagem</h2>
-      <div class="stat-list" id="stats-detail"></div>
-      <label for="input-mode-select">Modo de entrada</label>
-      <select id="input-mode-select">
-        <option value="auto">Automático</option>
-        <option value="pc">Teclado e mouse</option>
-        <option value="touch">Toque</option>
-      </select>
-      <p style="margin-bottom:6px;font-size:12px;color:#b5c7ea;">Trocar classe (teste rápido):</p>
-      <div class="class-btn-row">
-        <button class="btn secondary" data-switch-class="Guerreiro">Guerreiro</button>
-        <button class="btn secondary" data-switch-class="Arqueiro">Arqueiro</button>
-        <button class="btn secondary" data-switch-class="Mago">Mago</button>
+    <div class="scroll-paper parchment" role="dialog" aria-modal="true" aria-labelledby="bag-title">
+      <span class="scroll-roll top" aria-hidden="true"></span>
+      <span class="scroll-roll bottom" aria-hidden="true"></span>
+      <span class="scroll-leaf one" aria-hidden="true"></span>
+      <span class="scroll-leaf two" aria-hidden="true"></span>
+      <div class="bag-header">
+        <span class="wax-seal" aria-hidden="true"></span>
+        <h2 id="bag-title">Mochila e Status</h2>
+        <button class="bag-button" id="btn-close-stats">Fechar</button>
       </div>
-      <button class="btn secondary" id="btn-toggle-anime" style="margin-bottom:8px;">Visual: Anime (Cel-Shading)</button>
-      <button class="btn" id="btn-close-stats">Continuar</button>
+      <div class="bag-layout">
+        <aside class="bag-profile">
+          <span class="hero-portrait" aria-hidden="true"></span>
+          <h3>Aventureiro</h3>
+          <div id="stats-detail"></div>
+        </aside>
+        <section>
+          <div class="bag-tabs" role="tablist" aria-label="Seções da mochila">
+            <button class="bag-tab" data-bag-tab="items" role="tab" aria-selected="true">Itens</button>
+            <button class="bag-tab" data-bag-tab="status" role="tab" aria-selected="false">Status</button>
+            <button class="bag-tab" role="tab" aria-selected="false" disabled>Mapa</button>
+          </div>
+          <div class="bag-pane" id="bag-items">
+            <div id="bag-grid"></div>
+            <div id="item-detail" aria-live="polite">
+              <strong id="item-name"></strong>
+              <p id="item-effect"></p>
+              <button class="bag-button" id="item-action"></button>
+            </div>
+          </div>
+          <div class="bag-pane" id="bag-status" hidden>
+            <p>Modo de entrada</p>
+            <select id="input-mode-select" aria-label="Modo de entrada">
+              <option value="auto">Automático</option>
+              <option value="pc">Teclado e mouse</option>
+              <option value="touch">Toque</option>
+            </select>
+            <p>Trocar classe (teste rápido)</p>
+            <div class="class-btn-row">
+              <button class="btn secondary" data-switch-class="Guerreiro">Guerreiro</button>
+              <button class="btn secondary" data-switch-class="Arqueiro">Arqueiro</button>
+              <button class="btn secondary" data-switch-class="Mago">Mago</button>
+            </div>
+            <button class="btn secondary" id="btn-toggle-anime">Visual: Anime (Cel-Shading)</button>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -966,7 +1253,8 @@
       specialCooldown: 0,
       portalCooldown: 0,
       activeNpc: null,
-      modalOpen: false
+      modalOpen: false,
+      bagOpen: false
     };
 
     const computePlayerStats = (cls, lv) => {
@@ -981,6 +1269,38 @@
     };
 
     const getMissChance = (spd) => Math.max(0.05, Math.min(0.45, spd * 0.015));
+
+    // Crítico é informativo até existir uma regra de combate para esse atributo.
+    const CLASS_UI_BASE = {
+      Guerreiro: { crit: 5 }, Mago: { crit: 8 }, Arqueiro: { crit: 12 }
+    };
+    const createInventory = () => [
+      { id: 'sword', name: 'Espada Tech', type: 'equipment', slot: 'weapon', quantity: 1, bonus: { atk: 2 } },
+      { id: 'shield', name: 'Escudo', type: 'equipment', slot: 'shield', quantity: 1, bonus: { def: 2 } },
+      { id: 'armor', name: 'Armadura', type: 'equipment', slot: 'armor', quantity: 1, bonus: { def: 3 } },
+      { id: 'boots', name: 'Botas', type: 'equipment', slot: 'feet', quantity: 1, bonus: { spd: 1 } },
+      { id: 'potion', name: 'Poção', type: 'consumable', quantity: 3, bonus: {}, heal: 0.45 },
+      { id: 'fruit', name: 'Fruta', type: 'consumable', quantity: 5, bonus: {}, heal: 0.20 },
+      { id: 'crystal', name: 'Cristal', type: 'material', quantity: 1, bonus: {} },
+      { id: 'key', name: 'Chave', type: 'material', quantity: 1, bonus: {} },
+      { id: 'mana', name: 'Poção de Mana', type: 'consumable', quantity: 1, bonus: {}, mana: 0.55 }
+    ];
+    let inventory = createInventory();
+    let selectedItem = 'sword';
+    let bagTab = 'items';
+    const syncInventory = () => {
+      inventory.find((item) => item.id === 'potion').quantity = state.hpPotions;
+      inventory.find((item) => item.id === 'mana').quantity = state.mpPotions;
+    };
+    const displayedStats = () => {
+      const stats = { ...computePlayerStats(state.playerClass, state.level), crit: CLASS_UI_BASE[state.playerClass].crit };
+      // Os bônus equipados aparecem no status; o combate continua usando os atributos base.
+      for (const item of inventory) {
+        if (!item.equipped) continue;
+        for (const [stat, value] of Object.entries(item.bonus)) stats[stat] += value;
+      }
+      return stats;
+    };
     const getXpToNext = (lv) => (lv >= MAX_LEVEL ? 0 : 40 + (lv - 1) * 35);
 
     const computeEnemyStats = (kind, playerLevel) => {
@@ -3566,7 +3886,10 @@
       document.getElementById('bar-xp').style.width = `${xpNext > 0 ? Math.min(100, (state.xp / xpNext) * 100) : 100}%`;
       document.getElementById('lbl-xp').textContent = xpNext > 0 ? `XP ${state.xp}/${xpNext}` : 'XP MÁX';
       document.getElementById('hud-gold').textContent = `Ouro: ${state.gold}g`;
-      document.getElementById('hud-potions').textContent = `HP: ${state.hpPotions} · MP: ${state.mpPotions}`;
+      syncInventory();
+      document.getElementById('quick-potion').textContent = state.hpPotions;
+      document.getElementById('quick-mana').textContent = state.mpPotions;
+      document.getElementById('quick-fruit').textContent = inventory.find((item) => item.id === 'fruit').quantity;
       document.getElementById('lbl-btn-hp').textContent = state.hpPotions;
       document.getElementById('lbl-btn-mp').textContent = state.mpPotions;
       document.getElementById('hud-quest').textContent = getQuestText();
@@ -3635,7 +3958,8 @@
       state.level = 1; state.xp = 0;
       const s = computePlayerStats(cls, 1);
       state.hp = s.maxHP; state.mp = s.maxMP;
-      state.gold = 30; state.hpPotions = 2; state.mpPotions = 1;
+      state.gold = 30; state.hpPotions = 3; state.mpPotions = 1;
+      inventory = createInventory();
       state.questStage = 0; state.questAccepted = false;
       state.slimesKilled = 0; state.goblinsKilled = 0; state.demonsKilled = 0; state.trollKilled = 0;
 
@@ -3732,29 +4056,113 @@
     document.getElementById('btn-close-npc').onclick = closeNpcDialog;
 
     const ovStats = document.getElementById('ov-stats');
+    const renderItemDetail = () => {
+      const item = inventory.find((entry) => entry.id === selectedItem);
+      document.getElementById('item-name').textContent = item.name + (item.equipped ? ' · Equipado' : '');
+      const names = { atk: 'Ataque', def: 'Defesa', spd: 'Velocidade', crit: 'Crítico' };
+      const bonuses = Object.entries(item.bonus).map(([key, value]) => '+' + value + ' ' + names[key]);
+      const effect = bonuses.length ? bonuses.join(' · ')
+        : item.heal ? 'Restaura até ' + Math.round(item.heal * 100) + '% do HP máximo.'
+        : item.mana ? 'Restaura até ' + Math.round(item.mana * 100) + '% do MP máximo.'
+        : 'Material guardado para uso futuro.';
+      document.getElementById('item-effect').textContent = effect;
+      const action = document.getElementById('item-action');
+      action.textContent = item.type === 'equipment' ? (item.equipped ? 'EQUIPADO' : 'EQUIPAR') : 'USAR';
+      action.hidden = item.type === 'material';
+      action.disabled = item.quantity <= 0 || Boolean(item.equipped) || item.type === 'material';
+    };
+    const renderBag = () => {
+      syncInventory();
+      const s = displayedStats();
+      document.getElementById('stats-detail').innerHTML =
+        '<strong>Classe:</strong> ' + state.playerClass + '<br>' +
+        '<strong>Nível:</strong> ' + state.level + '/' + MAX_LEVEL + '<br>' +
+        '<strong>HP:</strong> ' + state.hp + '/' + s.maxHP + ' · <strong>MP:</strong> ' + state.mp + '/' + s.maxMP + '<br>' +
+        '<strong>Ataque:</strong> ' + s.atk + ' · <strong>Magia:</strong> ' + s.matk + '<br>' +
+        '<strong>Defesa:</strong> ' + s.def + '<br><strong>Velocidade:</strong> ' + s.spd + '<br>' +
+        '<strong>Crítico:</strong> ' + s.crit + '%';
+      const grid = document.getElementById('bag-grid');
+      grid.replaceChildren();
+      for (const item of inventory) {
+        const button = document.createElement('button');
+        button.className = 'bag-item';
+        button.dataset.item = item.id;
+        button.setAttribute('aria-pressed', String(item.id === selectedItem));
+        button.innerHTML = '<span class="item-shape" data-type="' + item.type + '" data-id="' + item.id + '" aria-hidden="true"></span>' +
+          '<span>' + item.name + '</span><span>x' + item.quantity + (item.equipped ? ' · Equipado' : '') + '</span>';
+        button.onclick = () => {
+          selectedItem = item.id;
+          grid.querySelectorAll('.bag-item').forEach((entry) => entry.setAttribute('aria-pressed', String(entry === button)));
+          renderItemDetail();
+        };
+        grid.appendChild(button);
+      }
+      renderItemDetail();
+    };
+    const useInventoryItem = (id) => {
+      const item = inventory.find((entry) => entry.id === id);
+      if (!item || item.quantity <= 0) return;
+      if (id === 'potion') useHpPotion();
+      else if (id === 'mana') useMpPotion();
+      else if (item.heal) {
+        const maxHP = computePlayerStats(state.playerClass, state.level).maxHP;
+        if (state.hp >= maxHP) return;
+        const heal = Math.round(maxHP * item.heal);
+        state.hp = Math.min(maxHP, state.hp + heal);
+        item.quantity--;
+        showToast('+' + heal + ' HP', '#86efac');
+        updateHud();
+      }
+    };
+    document.getElementById('item-action').onclick = () => {
+      const item = inventory.find((entry) => entry.id === selectedItem);
+      if (item.type === 'equipment' && item.quantity > 0) {
+        inventory.filter((entry) => entry.slot === item.slot).forEach((entry) => { entry.equipped = entry === item; });
+      } else if (item.type === 'consumable') useInventoryItem(item.id);
+      renderBag();
+    };
+    document.querySelectorAll('[data-quick]').forEach((button) => {
+      button.onclick = () => {
+        if (state.mode === 'playing' && !state.modalOpen) useInventoryItem(button.dataset.quick);
+      };
+    });
+    document.querySelectorAll('[data-bag-tab]').forEach((button) => {
+      button.onclick = () => {
+        bagTab = button.dataset.bagTab;
+        document.querySelectorAll('[data-bag-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab === button)));
+        document.getElementById('bag-items').hidden = bagTab !== 'items';
+        document.getElementById('bag-status').hidden = bagTab !== 'status';
+      };
+    });
     const openStatsModal = () => {
+      if (state.mode !== 'playing' || (state.modalOpen && !state.bagOpen)) return;
       releaseMouse();
       keys.clear();
       resetJoystick();
-      showPcHints();
-      const s = computePlayerStats(state.playerClass, state.level);
-      document.getElementById('stats-detail').innerHTML = `
-        <strong>Classe:</strong> ${state.playerClass} · <strong>Nível:</strong> ${state.level}/${MAX_LEVEL}<br>
-        <strong>Ataque Físico:</strong> ${s.atk}<br>
-        <strong>Ataque Mágico:</strong> ${s.matk}<br>
-        <strong>Defesa:</strong> ${s.def}<br>
-        <strong>Velocidade:</strong> ${s.spd} (Esquiva: ${Math.round(getMissChance(s.spd) * 100)}%)<br>
-        <strong>Preços:</strong> Poções ${HP_POTION_PRICE}g · Pousada ${INN_PRICE}g`;
+      if (!state.bagOpen) renderer.render(scene, camera);
+      renderBag();
       ovStats.classList.add('visible');
       state.modalOpen = true;
+      state.bagOpen = true;
+      document.body.classList.add('bag-open');
     };
+    const closeStatsModal = () => {
+      ovStats.classList.remove('visible');
+      state.modalOpen = false;
+      state.bagOpen = false;
+      document.body.classList.remove('bag-open');
+      showPcHints();
+    };
+    ovStats.addEventListener('click', (e) => {
+      if (e.target === ovStats && inputMode === 'touch') closeStatsModal();
+    });
     document.getElementById('btn-stats').onclick = openStatsModal;
     document.getElementById('btn-toggle-anime').onclick = () => {
       const next = !state.animeShader;
       setAnimeShaderEnabled(next);
       showToast(next ? 'Visual: Anime (Cel-Shading)' : 'Visual: 3D Padrão (PBR)');
     };
-    document.getElementById('btn-close-stats').onclick = () => { ovStats.classList.remove('visible'); state.modalOpen = false; };
+    document.getElementById('btn-close-stats').onclick = closeStatsModal;
     document.querySelectorAll('[data-switch-class]').forEach((btn) => {
       btn.onclick = () => {
         state.playerClass = btn.dataset.switchClass;
@@ -4091,8 +4499,21 @@
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (state.mode === 'intro_class') return;
+      if (state.bagOpen) {
+        if ((k === 'i' || k === 'escape') && !e.repeat) {
+          e.preventDefault();
+          closeStatsModal();
+        }
+        return;
+      }
       if (k === 'escape') releaseMouse();
       if (e.target instanceof HTMLElement && e.target.closest('select, input, textarea')) return;
+      if (state.mode === 'playing' && !state.modalOpen && k === 'i') {
+        e.preventDefault();
+        setInputMode('pc');
+        if (!e.repeat) openStatsModal();
+        return;
+      }
       if (state.mode === 'playing' && !state.modalOpen && gameKeys.has(k)) setInputMode('pc');
       if (state.modalOpen) {
         if (k === 'escape' || k === 'tab') {
@@ -4159,6 +4580,7 @@
       const dt = Math.min(0.05, clock.getDelta());
       const now = clock.elapsedTime;
       if (state.mode !== 'playing') return;
+      if (state.bagOpen) return;
       fpsFrames++;
       fpsAccum += dt;
       if (fpsAccum >= 1.0) {
