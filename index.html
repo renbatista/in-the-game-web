@@ -535,6 +535,8 @@
     .class-footer { margin-top: 22px; }
     #confirm-class { min-width: 210px; min-height: 46px; font-size: 16px; }
     .class-key-hint { margin: 10px 0 0; color: #bbc5df; font-size: 12px; }
+    #game-load-status { color: #ffe7a8; font-size: 14px; }
+    #retry-game-load[hidden], #game-load-status[hidden] { display: none; }
     .input-touch .class-key-hint { display: none; }
     .input-touch .class-choice { min-height: 70px; }
     .input-touch #confirm-class { width: min(360px, 100%); min-height: 52px; }
@@ -768,10 +770,34 @@
       <div class="eyebrow">IN THE GAME · AVENTURA REAL</div>
       <h1 id="class-title">Escolha sua classe</h1>
       <p class="subtitle">O mesmo herói, novos equipamentos e atributos.</p>
-      <div id="class-cards" role="group" aria-label="Classes disponíveis"></div>
+      <div id="class-cards" role="group" aria-label="Classes disponíveis">
+        <button type="button" class="class-choice" data-class="Guerreiro" aria-pressed="true">
+          <span class="class-emblem" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M38 8 48 10 46 22 25 43 19 37Z M15 32 32 49 M20 42 10 52 15 57 25 47"/></svg></span>
+          <span class="class-name">Guerreiro</span>
+          <span class="class-role">Defesa · Corpo a corpo</span>
+          <span class="class-description">Espada larga e escudo. Alta vida e defesa.</span>
+          <span class="class-stats">HP 125 · MP 40<br>ATQ 15 · MAG 5 · DEF 10<br>VEL 6 · Esquiva 9%</span>
+        </button>
+        <button type="button" class="class-choice" data-class="Mago" aria-pressed="false">
+          <span class="class-emblem" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M19 55 39 23 M34 17 43 7 52 17 43 28Z M40 17 46 17"/></svg></span>
+          <span class="class-name">Mago</span>
+          <span class="class-role">Magia · Longa distância</span>
+          <span class="class-description">Cajado e grimório. Alto ataque mágico e mana.</span>
+          <span class="class-stats">HP 85 · MP 95<br>ATQ 7 · MAG 18 · DEF 4<br>VEL 8 · Esquiva 12%</span>
+        </button>
+        <button type="button" class="class-choice" data-class="Arqueiro" aria-pressed="false">
+          <span class="class-emblem" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M17 9 Q53 31 17 55 L29 32Z M12 32 H52 M45 26 52 32 45 38"/></svg></span>
+          <span class="class-name">Arqueiro</span>
+          <span class="class-role">Agilidade · Longa distância</span>
+          <span class="class-description">Arco recurvo. Alta velocidade e esquiva.</span>
+          <span class="class-stats">HP 95 · MP 55<br>ATQ 14 · MAG 7 · DEF 6<br>VEL 12 · Esquiva 18%</span>
+        </button>
+      </div>
       <div class="class-footer">
         <button class="btn gold" id="confirm-class">CONFIRMAR</button>
         <p class="class-key-hint">← → ou A / D para escolher · Enter para confirmar</p>
+        <p id="game-load-status" role="status" hidden></p>
+        <button class="btn secondary" id="retry-game-load" hidden>Tentar novamente</button>
       </div>
     </div>
   </div>
@@ -808,7 +834,92 @@
     </div>
   </div>
 
-  <script type="module">
+  <script>
+    // A interface de seleção funciona antes de baixar o módulo 3D.
+    (() => {
+      const cards = [...document.querySelectorAll('.class-choice')];
+      const confirm = document.getElementById('confirm-class');
+      const status = document.getElementById('game-load-status');
+      const retry = document.getElementById('retry-game-load');
+      let selected = cards[0].dataset.class;
+      let start = null, pending = false, mode = 'pc';
+      let preference = 'auto';
+      try {
+        const saved = localStorage.getItem('input-mode');
+        if (['auto', 'pc', 'touch'].includes(saved)) preference = saved;
+      } catch {}
+      const setMode = (input) => {
+        mode = preference === 'auto' ? input : preference;
+        document.body.classList.remove('input-pc', 'input-touch');
+        document.body.classList.add('input-' + mode);
+      };
+      const coarse = matchMedia('(pointer: coarse)').matches;
+      const fine = matchMedia('(pointer: fine)').matches;
+      setMode(coarse && navigator.maxTouchPoints > 0 ? 'touch' : fine ? 'pc' : navigator.maxTouchPoints > 0 ? 'touch' : 'pc');
+      const select = (card, focus = false) => {
+        selected = card.dataset.class;
+        cards.forEach((item) => item.setAttribute('aria-pressed', String(item === card)));
+        if (focus) card.focus({ preventScroll: true });
+      };
+      cards.forEach((card) => {
+        card.addEventListener('click', () => select(card));
+        card.addEventListener('focus', () => select(card));
+      });
+      const showFailure = () => {
+        if (start) return;
+        pending = false;
+        status.hidden = false;
+        status.textContent = 'Não foi possível carregar o jogo 3D. Confira a conexão e tente novamente.';
+        retry.hidden = false;
+      };
+      const timer = setTimeout(showFailure, 20000);
+      confirm.addEventListener('click', () => {
+        if (start) start(selected);
+        else {
+          pending = true;
+          status.hidden = false;
+          status.textContent = 'Carregando o jogo 3D…';
+        }
+      });
+      retry.addEventListener('click', () => location.reload());
+      window.addEventListener('error', (e) => {
+        if (e.target && e.target.id === 'game-module') showFailure();
+      }, true);
+      window.addEventListener('pointerdown', (e) => {
+        if (!document.body.classList.contains('selecting')) return;
+        if (e.pointerType === 'touch') setMode('touch');
+        else if (e.pointerType === 'mouse') setMode('pc');
+      }, true);
+      window.addEventListener('pointermove', (e) => {
+        if (document.body.classList.contains('selecting') && e.pointerType === 'mouse' && (e.movementX || e.movementY)) setMode('pc');
+      }, true);
+      window.addEventListener('keydown', (e) => {
+        if (!document.body.classList.contains('selecting')) return;
+        const key = e.key.toLowerCase();
+        if (!['arrowleft', 'arrowright', 'a', 'd', 'enter'].includes(key)) return;
+        e.preventDefault();
+        setMode('pc');
+        if (e.repeat) return;
+        if (key === 'enter') confirm.click();
+        else {
+          const index = cards.findIndex((card) => card.dataset.class === selected);
+          const step = key === 'arrowleft' || key === 'a' ? -1 : 1;
+          select(cards[(index + step + cards.length) % cards.length], true);
+        }
+      });
+      window.characterSelection = {
+        get inputMode() { return mode; },
+        setReady(callback) {
+          start = callback;
+          clearTimeout(timer);
+          status.hidden = true;
+          retry.hidden = true;
+          if (pending) start(selected);
+        }
+      };
+    })();
+  </script>
+  <script type="module" id="game-module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -3519,57 +3630,6 @@
     // Overlays da Introdução
     const ovClass = document.getElementById('ov-class');
 
-    let selectedClass = 'Guerreiro';
-    const classDefinitions = [
-      {
-        key: 'Guerreiro', role: 'Defesa · Corpo a corpo',
-        desc: 'Espada larga e escudo. Alta vida e defesa.',
-        icon: '<path d="M38 8 48 10 46 22 25 43 19 37Z M15 32 32 49 M20 42 10 52 15 57 25 47"/>'
-      },
-      {
-        key: 'Mago', role: 'Magia · Longa distância',
-        desc: 'Cajado e grimório. Alto ataque mágico e mana.',
-        icon: '<path d="M19 55 39 23 M34 17 43 7 52 17 43 28Z M40 17 46 17"/>'
-      },
-      {
-        key: 'Arqueiro', role: 'Agilidade · Longa distância',
-        desc: 'Arco recurvo. Alta velocidade e esquiva.',
-        icon: '<path d="M17 9 Q53 31 17 55 L29 32Z M12 32 H52 M45 26 52 32 45 38"/>'
-      }
-    ];
-    const selectClass = (key, focus = false) => {
-      selectedClass = key;
-      document.querySelectorAll('.class-choice').forEach((card) => {
-        const selected = card.dataset.class === key;
-        card.setAttribute('aria-pressed', String(selected));
-        if (selected && focus) card.focus({ preventScroll: true });
-      });
-    };
-    const buildClassCards = () => {
-      const container = document.getElementById('class-cards');
-      container.innerHTML = '';
-      classDefinitions.forEach((d) => {
-        const s = computePlayerStats(d.key, 1);
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'class-choice';
-        card.dataset.class = d.key;
-        card.setAttribute('aria-pressed', 'false');
-        card.innerHTML = `
-          <span class="class-emblem" aria-hidden="true"><svg viewBox="0 0 64 64">${d.icon}</svg></span>
-          <span class="class-name">${d.key}</span>
-          <span class="class-role">${d.role}</span>
-          <span class="class-description">${d.desc}</span>
-          <span class="class-stats">HP ${s.maxHP} · MP ${s.maxMP}<br>
-          ATQ ${s.atk} · MAG ${s.matk} · DEF ${s.def}<br>
-          VEL ${s.spd} · Esquiva ${Math.round(getMissChance(s.spd) * 100)}%</span>`;
-        card.addEventListener('focus', () => selectClass(d.key));
-        card.onclick = () => selectClass(d.key);
-        container.appendChild(card);
-      });
-      selectClass(selectedClass);
-    };
-
     const startGame = (cls) => {
       state.playerClass = cls;
       state.level = 1; state.xp = 0;
@@ -3599,8 +3659,6 @@
     cloudGroup.visible = false;
     moonMesh.visible = false;
     player.visible = false;
-    buildClassCards();
-    document.getElementById('confirm-class').onclick = () => startGame(selectedClass);
 
     // NPCs modal
     const ovNpc = document.getElementById('ov-npc');
@@ -3908,7 +3966,7 @@
     };
     const initialInput = coarsePointer.matches && navigator.maxTouchPoints > 0
       ? 'touch' : finePointer.matches ? 'pc' : navigator.maxTouchPoints > 0 ? 'touch' : 'pc';
-    setInputMode(initialInput);
+    setInputMode(window.characterSelection.inputMode || initialInput);
     inputSelect.addEventListener('change', () => {
       inputPreference = inputSelect.value;
       try { localStorage.setItem('input-mode', inputPreference); } catch {}
@@ -4032,21 +4090,7 @@
 
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
-      if (state.mode === 'intro_class') {
-        if (['arrowleft', 'arrowright', 'a', 'd', 'enter'].includes(k)) {
-          e.preventDefault();
-          setInputMode('pc');
-          if (e.repeat) return;
-          if (k === 'enter') startGame(selectedClass);
-          else {
-            const index = classDefinitions.findIndex((d) => d.key === selectedClass);
-            const step = k === 'arrowleft' || k === 'a' ? -1 : 1;
-            const next = (index + step + classDefinitions.length) % classDefinitions.length;
-            selectClass(classDefinitions[next].key, true);
-          }
-        }
-        return;
-      }
+      if (state.mode === 'intro_class') return;
       if (k === 'escape') releaseMouse();
       if (e.target instanceof HTMLElement && e.target.closest('select, input, textarea')) return;
       if (state.mode === 'playing' && !state.modalOpen && gameKeys.has(k)) setInputMode('pc');
@@ -4667,6 +4711,7 @@
       renderer.render(scene, camera);
     };
 
+    window.characterSelection.setReady(startGame);
     animate();
   </script>
 </body>
