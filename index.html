@@ -1935,16 +1935,16 @@
       if (nz > 21.5 - radius) nz = 21.5 - radius;
       if (nz < -90.5 + radius) nz = -90.5 + radius;
 
-      if (nz > -22.5) {
+      const bridgeHalfWidth = 2.65 - radius * 0.35;
+      if (nz > -22.5 && !(nz < -17 && Math.abs(nx) <= bridgeHalfWidth)) {
         // Praça da Vila (círculo de raio ~21.5 m)
         const maxR = 21.2 - radius;
         const r = Math.hypot(nx, nz);
         if (r > maxR) { nx *= maxR / r; nz *= maxR / r; }
       } else if (nz >= -35.0) {
         // Passagem obrigatória pela ponte arqueada (impede andar na água!)
-        const halfW = 2.65 - radius * 0.35;
-        if (nx < -halfW) nx = -halfW;
-        if (nx > halfW) nx = halfW;
+        if (nx < -bridgeHalfWidth) nx = -bridgeHalfWidth;
+        if (nx > bridgeHalfWidth) nx = bridgeHalfWidth;
       } else {
         // Vale do Córrego (abre suavemente após a ponte e afunila na caverna)
         const maxX = nz < -83 ? 8.5 : 28.0 - radius;
