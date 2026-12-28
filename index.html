@@ -1977,9 +1977,9 @@
         const hw = 5.4 - radius;
         if (nx < -hw) nx = -hw;
         if (nx > hw) nx = hw;
-      } else if (nz <= -5.5) {
+      } else if (nz <= -3.0) {
         // Corredor Curvo de 28 m
-        const cx = dungeonCenterX(nz);
+        const cx = dungeonCenterX(Math.min(nz, -6));
         const hw = 3.85 - radius;
         if (nx < cx - hw) nx = cx - hw;
         if (nx > cx + hw) nx = cx + hw;
@@ -3632,8 +3632,14 @@
           if (dist > e.stats.range) {
             moving = true;
             moveRate = 1.0;
-            e.group.position.x += (dx / dist) * e.stats.speed * simDt;
-            e.group.position.z += (dz / dist) * e.stats.speed * simDt;
+            const step = Math.min(dist - e.stats.range, e.stats.speed * simDt);
+            const nextX = e.group.position.x + (dx / dist) * step;
+            const nextZ = e.group.position.z + (dz / dist) * step;
+            const pos = state.zone === 'boss'
+              ? clampDungeonPosition(nextX, nextZ, 0.7)
+              : clampOverworldPosition(nextX, nextZ, 0.7);
+            e.group.position.x = pos.x;
+            e.group.position.z = pos.z;
             if (!e.glb) {
               if (e.kind === 'goblin') {
                 e.parts.torso.rotation.z = Math.sin(now * 10 + e.phase) * 0.12;
@@ -3656,8 +3662,14 @@
           if (hd > 0.4) {
             moving = true;
             moveRate = 0.62;
-            e.group.position.x += (hx / hd) * e.stats.speed * 0.6 * simDt;
-            e.group.position.z += (hz / hd) * e.stats.speed * 0.6 * simDt;
+            const step = Math.min(hd, e.stats.speed * 0.6 * simDt);
+            const nextX = e.group.position.x + (hx / hd) * step;
+            const nextZ = e.group.position.z + (hz / hd) * step;
+            const pos = state.zone === 'boss'
+              ? clampDungeonPosition(nextX, nextZ, 0.7)
+              : clampOverworldPosition(nextX, nextZ, 0.7);
+            e.group.position.x = pos.x;
+            e.group.position.z = pos.z;
             e.group.rotation.y = Math.atan2(hx, hz);
           } else if (!e.glb) {
             if (e.kind === 'goblin') {
