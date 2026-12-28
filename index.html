@@ -1906,180 +1906,422 @@
     });
 
     // =========================================================================
-    // 6. VILA CERCADA, VALE DO CÓRREGO E COVIL DO TROLL
+    // 6. OVERWORLD CONTÍNUO (VILA + VALE) E DUNGEON DE GELO (10 ASSETS GLB)
     // =========================================================================
     const villageNpcs = [];
-    const portals = { village: [], farm: [], boss: [] };
+    const portals = { overworld: [], boss: [] };
     const enemies = [];
+    const overworldColliders = []; // { x, z, r }
+    const dynamicProps = { crystal: null, blades: null, millHubPos: new THREE.Vector3(-16, 0, -42) };
+    let currentOverworldSubzone = 'village';
 
-    // --- VILA ---
-    const vGround = new THREE.Mesh(new THREE.CircleGeometry(46, 42), mat(0x5bb850));
-    vGround.rotation.x = -Math.PI / 2;
-    vGround.receiveShadow = true;
-    villageGroup.add(vGround);
-    const vPath = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 36), mat(0xd4b07d));
-    vPath.rotation.x = -Math.PI / 2;
-    vPath.position.set(0, 0.03, -8);
-    vPath.receiveShadow = true;
-    villageGroup.add(vPath);
+    // Mantém compatibilidade com alias antigos de zona
+    const normalizeZone = (z) => (z === 'village' || z === 'farm' ? 'overworld' : z);
 
-    // Fonte com água anime animada + cristal flutuante
-    addCyl(villageGroup, 2.35, 2.55, 0.72, 0, 0.36, 0, 0x9aa4b2, 16, true);
-    const fWater = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.05, 2.05, 0.1, 20),
+    // Eixo X do corredor curvo da Dungeon de Gelo (z ∈ [-34, -6])
+    const dungeonCenterX = (z) => Math.sin(((z + 34) / 28) * Math.PI) * 4.2;
+
+    // Clamping de colisão do Overworld contínuo (Vila ↔ Ponte ↔ Vale ↔ Caverna)
+    const clampOverworldPosition = (x, z, radius = 0.55) => {
+      let nx = x, nz = z;
+      if (nz > 21.5 - radius) nz = 21.5 - radius;
+      if (nz < -90.5 + radius) nz = -90.5 + radius;
+
+      if (nz > -22.5) {
+        // Praça da Vila (círculo de raio ~21.5 m)
+        const maxR = 21.2 - radius;
+        const r = Math.hypot(nx, nz);
+        if (r > maxR) { nx *= maxR / r; nz *= maxR / r; }
+      } else if (nz >= -35.0) {
+        // Passagem obrigatória pela ponte arqueada (impede andar na água!)
+        const halfW = 2.65 - radius * 0.35;
+        if (nx < -halfW) nx = -halfW;
+        if (nx > halfW) nx = halfW;
+      } else {
+        // Vale do Córrego (abre suavemente após a ponte e afunila na caverna)
+        const maxX = nz < -83 ? 8.5 : 28.0 - radius;
+        if (nx < -maxX) nx = -maxX;
+        if (nx > maxX) nx = maxX;
+      }
+
+      // Colisores circulares de casas, fonte, moinho, barraca e rochas
+      for (const c of overworldColliders) {
+        const dx = nx - c.x;
+        const dz = nz - c.z;
+        const d = Math.hypot(dx, dz);
+        const minD = c.r + radius;
+        if (d > 0.001 && d < minD) {
+          nx = c.x + (dx / d) * minD;
+          nz = c.z + (dz / d) * minD;
+        }
+      }
+      return { x: nx, z: nz };
+    };
+
+    // Clamping de colisão da Dungeon de Gelo (Entrada → Corredor Curvo → Arena)
+    const clampDungeonPosition = (x, z, radius = 0.55) => {
+      let nx = x, nz = z;
+      if (nz < -43.5 + radius) nz = -43.5 + radius;
+      if (nz > 24.0 - radius) nz = 24.0 - radius;
+
+      if (nz <= -34.0) {
+        // Câmara de Entrada
+        const hw = 5.4 - radius;
+        if (nx < -hw) nx = -hw;
+        if (nx > hw) nx = hw;
+      } else if (nz <= -5.5) {
+        // Corredor Curvo de 28 m
+        const cx = dungeonCenterX(nz);
+        const hw = 3.85 - radius;
+        if (nx < cx - hw) nx = cx - hw;
+        if (nx > cx + hw) nx = cx + hw;
+      } else {
+        // Arena circular do Troll Chefe (centro 0, 10, raio 14.2 m)
+        const dx = nx;
+        const dz = nz - 10;
+        const r = Math.hypot(dx, dz);
+        const maxR = 14.0 - radius;
+        if (r > maxR) { nx = (dx / r) * maxR; nz = 10 + (dz / r) * maxR; }
+      }
+      return { x: nx, z: nz };
+    };
+
+    // --- TERRENO CONTÍNUO COM ESTRADA CURVA PINTADA (VILA + VALE) ---
+    const createOverworldTerrainTexture = () => {
+      const W = 512, H = 1024;
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d');
+      // Grama vibrante da Vila (topo/sul mapeado) até o Vale mais frio perto da caverna
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0.00, '#58b84e');
+      grad.addColorStop(0.32, '#4eb050');
+      grad.addColorStop(0.68, '#3f9d52');
+      grad.addColorStop(0.92, '#3a6f59');
+      grad.addColorStop(1.00, '#364d56');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Pinceladas suaves de variação orgânica
+      for (let i = 0; i < 620; i++) {
+        const px = (Math.sin(i * 12.9898) * 0.5 + 0.5) * W;
+        const py = (Math.cos(i * 78.233) * 0.5 + 0.5) * H;
+        const rad = 10 + (i % 18);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 224, 102, 0.14)' : 'rgba(42, 108, 62, 0.12)';
+        ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Converte mundo (x∈[-45,45], z∈[-104,32]) para pixel do canvas
+      const wx = (x) => ((x + 45) / 90) * W;
+      const wz = (z) => ((32 - z) / 136) * H;
+
+      // Praça circular de pedra/terra ao redor da fonte
+      const plaza = ctx.createRadialGradient(wx(0), wz(0), 14, wx(0), wz(0), 58);
+      plaza.addColorStop(0, '#e6cfa3');
+      plaza.addColorStop(0.7, '#d8b989');
+      plaza.addColorStop(1, 'rgba(216,185,137,0)');
+      ctx.fillStyle = plaza;
+      ctx.beginPath(); ctx.arc(wx(0), wz(0), 58, 0, Math.PI * 2); ctx.fill();
+
+      // Estrada curva contínua da Padaria até a Entrada da Caverna
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(176, 134, 86, 0.55)';
+      ctx.lineWidth = 34;
+      ctx.beginPath();
+      ctx.moveTo(wx(0), wz(11));
+      ctx.bezierCurveTo(wx(0), wz(-10), wx(0), wz(-20), wx(0), wz(-29));
+      ctx.bezierCurveTo(wx(-2), wz(-44), wx(5), wz(-58), wx(-2), wz(-74));
+      ctx.quadraticCurveTo(wx(-1), wz(-82), wx(0), wz(-91));
+      ctx.stroke();
+
+      ctx.strokeStyle = '#d9bc8c';
+      ctx.lineWidth = 24;
+      ctx.stroke();
+
+      // Leito escuro do córrego sob a ponte (z = -29)
+      ctx.fillStyle = '#335c5c';
+      ctx.fillRect(0, wz(-24.2), W, wz(-33.8) - wz(-24.2));
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const overworldGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 136, 1, 1),
+      new THREE.MeshToonMaterial({ map: createOverworldTerrainTexture(), gradientMap: toonGradient })
+    );
+    overworldGround.rotation.x = -Math.PI / 2;
+    overworldGround.position.set(0, 0, -36);
+    overworldGround.receiveShadow = true;
+    villageGroup.add(overworldGround);
+
+    // Córrego com água anime animada dividindo naturalmente Vila e Vale (z = -29)
+    const river = new THREE.Mesh(
+      new THREE.PlaneGeometry(92, 9.6),
       new THREE.MeshBasicMaterial({ map: waterTex })
     );
-    fWater.position.y = 0.70;
-    villageGroup.add(fWater);
-    const fCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), new THREE.MeshBasicMaterial({ color: 0x3ad2ff }));
-    fCrystal.position.y = 1.98;
-    addOutline(fCrystal, 1.09, 0x0c4a6e);
-    villageGroup.add(fCrystal);
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(0, 0.04, -29);
+    villageGroup.add(river);
 
-    addHouse(villageGroup, 0, 14, Math.PI, 0xfff0d4, 0xf26444, 6.4, 4.4, 5.2);   // Padaria
-    addHouse(villageGroup, -14, 6, Math.PI * 0.4, 0xffd1dc, 0xe84a7f, 5.4, 4.0, 4.6); // Pousada
-    addHouse(villageGroup, 14, 8, -Math.PI * 0.4, 0xb5e2fa, 0x3b7dd8, 5.0, 3.8, 4.6);
-    addHouse(villageGroup, -13, -9, Math.PI * 0.65, 0xfff0a3, 0xc87d32, 4.8, 3.6, 4.4);
+    // Campo de grama estilizada cobrindo Vila e Vale (evita a estrada e o córrego)
+    createGrassField(villageGroup, 520, 4.2, 21.5, 0x7be85d, (x, z) => (Math.abs(x) < 3.6 && z < 12) || (z < -23 && z > -35));
+    const vPetals = createAmbientParticles(villageGroup, 95, 26, 10, 0xffb3d9, 0.28);
+    const fLeaves = createAmbientParticles(farmGroup, 95, 34, 10, 0xfef08a, 0.25);
+    farmGroup.position.set(0, 0, -60);
 
-    // Barraca azul (Loja) com frascos toon brilhantes sobre o balcão!
-    addBox(villageGroup, 4.4, 0.9, 2.2, 10.5, 0.45, -2.5, 0x8f5b34, true);
-    addBox(villageGroup, 4.8, 0.38, 2.9, 10.5, 2.65, -2.5, 0x2f7df5, true);
-    addCyl(villageGroup, 0.1, 0.1, 2.6, 8.5, 1.3, -1.5, 0x613a20, 6);
-    addCyl(villageGroup, 0.1, 0.1, 2.6, 12.5, 1.3, -1.5, 0x613a20, 6);
-    addCyl(villageGroup, 0.16, 0.22, 0.42, 9.8, 1.12, -2.2, 0xff3d67, 10, true);
-    addCyl(villageGroup, 0.16, 0.22, 0.42, 10.5, 1.12, -2.2, 0x38bdf8, 10, true);
-    addCyl(villageGroup, 0.16, 0.22, 0.42, 11.2, 1.12, -2.2, 0x34d399, 10, true);
+    // Colisores fixos alinhados aos assets 3D reais da Vila e do Vale
+    overworldColliders.push(
+      { x: 0, z: 0, r: 2.9 },          // Fonte
+      { x: 0, z: 14, r: 3.3 },         // Padaria
+      { x: -14, z: 6, r: 3.1 },        // Pousada
+      { x: 14, z: 8, r: 3.0 },         // Casa Azul
+      { x: -13, z: -9, r: 3.0 },       // Casa Amarela
+      { x: 10.5, z: -2.5, r: 2.3 },    // Barraca da Mercadora
+      { x: -16, z: -42, r: 3.1 },      // Moinho
+      { x: 18, z: -46, r: 3.1 }        // Casa do Vale
+    );
 
-    for (let i = 0; i < 36; i++) {
-      const ang = (i / 36) * Math.PI * 2;
-      const fx = Math.cos(ang) * 22;
-      const fz = Math.sin(ang) * 22;
-      if (fz < -19 && Math.abs(fx) < 3.6) continue;
-      const post = addBox(villageGroup, 3.8, 1.6, 0.4, fx, 0.8, fz, 0x8c603c, true);
-      post.rotation.y = -ang + Math.PI / 2;
+    // --- DUNGEON DE GELO (Câmara de Entrada → Corredor Curvo → Arena do Troll) ---
+    const dungeonFloorMat = mat(0x2d3048);
+    const dEntryFloor = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.3, 11.2), dungeonFloorMat);
+    dEntryFloor.position.set(0, -0.15, -39.2);
+    dEntryFloor.receiveShadow = true;
+    bossGroup.add(dEntryFloor);
+
+    // Lajes orgânicas ao longo do corredor curvo (z ∈ [-34, -6])
+    for (let z = -33.5; z <= -6.0; z += 1.65) {
+      const cx = dungeonCenterX(z);
+      const nextCx = dungeonCenterX(z + 1.65);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.32, 2.05), mat(z % 3.3 < 1.6 ? 0x323752 : 0x2a2e46));
+      slab.position.set(cx, -0.15, z);
+      slab.rotation.y = Math.atan2(nextCx - cx, 1.65);
+      slab.receiveShadow = true;
+      bossGroup.add(slab);
     }
 
-    // Portão Sul com barreira mágica translúcida
-    addBox(villageGroup, 0.55, 3.5, 0.55, -3.4, 1.75, -22, 0x614025, true);
-    addBox(villageGroup, 0.55, 3.5, 0.55, 3.4, 1.75, -22, 0x614025, true);
-    addBox(villageGroup, 7.6, 0.55, 0.6, 0, 3.5, -22, 0x614025, true);
-    villageGroup.add(new THREE.Mesh(
-      new THREE.PlaneGeometry(6.3, 3.1),
-      new THREE.MeshBasicMaterial({ color: 0x56e0ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
-    ).translateY(1.6).translateZ(-22));
+    // Arena circular do Troll Chefe (centro 0, 10)
+    const arenaFloor = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 15.6, 0.34, 40), mat(0x2c304b));
+    arenaFloor.position.set(0, -0.17, 10);
+    arenaFloor.receiveShadow = true;
+    bossGroup.add(arenaFloor);
 
-    // Cerejeiras anime e árvores verdes ao redor
-    addTree(villageGroup, -19, 17, 1.25, true);
-    addTree(villageGroup, 19, 16, 1.2, true);
-    addTree(villageGroup, 18, -14, 1.25, false);
-    addTree(villageGroup, -18, -16, 1.15, true);
+    const runeDisc = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.4, 0.16, 36), mat(0x3f548c));
+    runeDisc.position.set(0, 0.04, 10);
+    runeDisc.receiveShadow = true;
+    bossGroup.add(runeDisc);
+    const runeRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 9.2, 40),
+      new THREE.MeshBasicMaterial({ color: 0x64baff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    );
+    runeRing.rotation.x = -Math.PI / 2;
+    runeRing.position.set(0, 0.14, 10);
+    bossGroup.add(runeRing);
 
-    createGrassField(villageGroup, 320, 4.2, 21.5, 0x7be85d, (x, z) => Math.abs(x) < 3.2 && z < 2);
-    const vPetals = createAmbientParticles(villageGroup, 90, 26, 10, 0xffb3d9, 0.28);
+    const bSparks = createAmbientParticles(bossGroup, 110, 22, 12, 0x7dd3fc, 0.30);
+    bSparks.position.set(0, 0, 4);
 
+    // --- CARREGADOR DOS 10 ASSETS 3D REAIS DE AMBIENTAÇÃO (./assets/env/*.glb) ---
+    const ENV_PATHS = {
+      casa:      './assets/env/env-casa.glb',
+      moinho:    './assets/env/env-moinho.glb',
+      fonte:     './assets/env/env-fonte.glb',
+      barraca:   './assets/env/env-barraca.glb',
+      arvore:    './assets/env/env-arvore.glb',
+      ponte:     './assets/env/env-ponte.glb',
+      rocha:     './assets/env/env-rocha.glb',
+      portal:    './assets/env/env-portal-caverna.glb',
+      pilar:     './assets/env/env-pilar-dungeon.glb',
+      cristal:   './assets/env/env-cristal-gelo.glb'
+    };
+
+    // Converte materiais de cenário para cel-shading anime mantendo a textura pintada WebP
+    const stylizeEnvClone = (root, { tintHex = null, leafTintHex = null, emissiveBoost = 1.0 } = {}) => {
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const srcMat = obj.material;
+        if (!srcMat) return;
+        const isEmissive = srcMat.emissive && (srcMat.emissive.r + srcMat.emissive.g + srcMat.emissive.b > 0.12);
+        if (isEmissive) {
+          const emCol = srcMat.emissive.clone().multiplyScalar(Math.min(1.4, emissiveBoost));
+          obj.material = new THREE.MeshBasicMaterial({ color: emCol, map: srcMat.map || null });
+          return;
+        }
+        const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
+        if (tintHex !== null) col.multiply(new THREE.Color(tintHex));
+        if (leafTintHex !== null && (obj.name.startsWith('Canopy') || srcMat.name.includes('Leaves'))) {
+          col.setHex(leafTintHex);
+        }
+        obj.material = new THREE.MeshToonMaterial({
+          color: col,
+          map: srcMat.map || null,
+          gradientMap: toonGradient
+        });
+      });
+    };
+
+    const placeEnv = (templates, key, parent, x, z, rotY = 0, scale = 1, opts = {}) => {
+      const tpl = templates[key];
+      if (!tpl) return null;
+      const clone = tpl.clone(true);
+      clone.scale.setScalar(scale);
+      clone.position.set(x, opts.y ?? 0, z);
+      clone.rotation.y = rotY;
+      stylizeEnvClone(clone, opts);
+      parent.add(clone);
+      return clone;
+    };
+
+    const loadEnvironmentAssets = () => {
+      const entries = Object.entries(ENV_PATHS);
+      const templates = {};
+      let remaining = entries.length;
+
+      const populateWorld = () => {
+        // === OVERWORLD: VILA DA PADARIA ===
+        const fonteObj = placeEnv(templates, 'fonte', villageGroup, 0, 0, 0, 1.0);
+        if (fonteObj) dynamicProps.crystal = fonteObj.getObjectByName('Crystal') || null;
+
+        placeEnv(templates, 'casa', villageGroup, 0, 14, Math.PI, 1.12);                             // Padaria (destaque)
+        placeEnv(templates, 'casa', villageGroup, -14, 6, Math.PI * 0.42, 0.98, { tintHex: 0xffe4ec }); // Pousada
+        placeEnv(templates, 'casa', villageGroup, 14, 8, -Math.PI * 0.42, 0.96, { tintHex: 0xd9ecff }); // Casa Azul
+        placeEnv(templates, 'casa', villageGroup, -13, -9, Math.PI * 0.65, 0.92, { tintHex: 0xfff5c9 }); // Casa Amarela
+        placeEnv(templates, 'barraca', villageGroup, 10.5, -2.5, -Math.PI * 0.5, 1.05);
+
+        // Árvores e cerejeiras emoldurando a Vila
+        const vTrees = [
+          [-19, 17, 1.25, 0xffb3d9], [19, 16, 1.18, 0xffb3d9], [-19, -15, 1.12, 0xffb3d9],
+          [18, -14, 1.22, null],     [10, 19, 1.02, null],     [-10, 19, 1.08, 0xffc6e3]
+        ];
+        vTrees.forEach(([tx, tz, sc, lt], idx) => {
+          placeEnv(templates, 'arvore', villageGroup, tx, tz, idx * 1.1, sc, lt ? { leafTintHex: lt } : {});
+          overworldColliders.push({ x: tx, z: tz, r: 1.0 });
+        });
+
+        // === PONTE ARQUEADA LIGANDO VILA ↔ VALE (sem teletransporte!) ===
+        placeEnv(templates, 'ponte', villageGroup, 0, -29, 0, 1.12, { y: -0.06 });
+        // Rochas naturais flanqueando as margens do córrego
+        for (const [rx, rz, sc, rot] of [
+          [-6.5, -25.5, 1.1, 0.4], [6.5, -25.5, 1.2, 1.6], [-12.5, -26, 1.35, 2.2], [12.5, -25, 1.25, 0.8],
+          [-6.5, -33.2, 1.15, 2.0], [6.5, -33.0, 1.1, 0.3], [-14.0, -33.5, 1.4, 1.1], [14.5, -33.0, 1.3, 2.8]
+        ]) {
+          placeEnv(templates, 'rocha', villageGroup, rx, rz, rot, sc);
+        }
+
+        // === OVERWORLD: VALE DO CÓRREGO ===
+        const millObj = placeEnv(templates, 'moinho', villageGroup, -16, -42, Math.PI * 0.25, 1.08);
+        if (millObj) dynamicProps.blades = millObj.getObjectByName('Blades') || null;
+        placeEnv(templates, 'casa', villageGroup, 18, -46, -Math.PI * 0.55, 0.96, { tintHex: 0xffe8cc });
+
+        const fTrees = [
+          [-10, -39, 1.08, null], [11, -39, 1.15, null], [-19, -56, 1.25, null],
+          [19, -58, 1.20, null],  [-17, -70, 1.18, 0xffb3d9], [16, -71, 1.22, null],
+          [-11, -84, 1.05, null], [11, -84, 1.10, null]
+        ];
+        fTrees.forEach(([tx, tz, sc, lt], idx) => {
+          placeEnv(templates, 'arvore', villageGroup, tx, tz, idx * 0.9, sc, lt ? { leafTintHex: lt } : {});
+        });
+
+        // Contorno rochoso natural fechando o Vale
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 15) * Math.PI;
+          const rx = Math.cos(ang) * 32.5;
+          const rz = -62 - Math.sin(ang) * 31.5;
+          if (Math.abs(rx) < 5.5 && rz < -86) continue;
+          placeEnv(templates, 'rocha', villageGroup, rx, rz, i * 0.8, 1.8 + (i % 3) * 0.35);
+        }
+
+        // === ENTRADA DA CAVERNA (ÚNICO teletransporte do Overworld!) ===
+        placeEnv(templates, 'portal', villageGroup, 0, -90.5, 0, 1.18);
+        placeEnv(templates, 'rocha', villageGroup, -7.2, -91.5, 0.4, 2.2, { tintHex: 0x5c6485 });
+        placeEnv(templates, 'rocha', villageGroup,  7.2, -91.5, 2.1, 2.2, { tintHex: 0x5c6485 });
+        placeEnv(templates, 'cristal', villageGroup, -4.6, -88.2, 0.6, 0.85);
+        placeEnv(templates, 'cristal', villageGroup,  4.6, -88.2, -0.5, 0.85);
+
+        // === DUNGEON DE GELO (Câmara de Entrada + Corredor Curvo + Arena do Chefe) ===
+        placeEnv(templates, 'portal', bossGroup, 0, -43.2, 0, 0.92);
+        placeEnv(templates, 'portal', bossGroup, 0, -5.8, 0, 1.25);
+
+        // Paredes rochosas, pilares com chamas azuis e cristais ao longo do corredor curvo
+        for (let i = 0; i < 8; i++) {
+          const z = -32.5 + i * 3.4;
+          const cx = dungeonCenterX(z);
+          placeEnv(templates, 'rocha', bossGroup, cx - 5.9, z, i * 0.7, 1.85, { tintHex: 0x52577a });
+          placeEnv(templates, 'rocha', bossGroup, cx + 5.9, z, i * 1.1, 1.85, { tintHex: 0x52577a });
+          if (i % 2 === 0) {
+            placeEnv(templates, 'pilar', bossGroup, cx - 4.15, z, 0, 0.95);
+            placeEnv(templates, 'pilar', bossGroup, cx + 4.15, z, Math.PI, 0.95);
+          } else {
+            placeEnv(templates, 'cristal', bossGroup, cx - 4.25, z, i * 0.5, 0.92);
+            placeEnv(templates, 'cristal', bossGroup, cx + 4.25, z, -i * 0.4, 0.92);
+          }
+        }
+
+        // Perímetro rochoso + 6 pilares & cristais cercando a Arena do Troll Chefe
+        for (let i = 0; i < 18; i++) {
+          const ang = (i / 18) * Math.PI * 2;
+          const rx = Math.cos(ang) * 16.5;
+          const rz = 10 + Math.sin(ang) * 16.5;
+          if (rz < -3.5 && Math.abs(rx) < 5.0) continue; // mantém o pórtico aberto!
+          placeEnv(templates, 'rocha', bossGroup, rx, rz, ang, 2.0 + (i % 2) * 0.45, { tintHex: 0x4b5175 });
+        }
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+          const px = Math.cos(ang) * 12.6;
+          const pz = 10 + Math.sin(ang) * 12.6;
+          placeEnv(templates, 'pilar', bossGroup, px, pz, -ang, 1.15);
+          placeEnv(templates, 'cristal', bossGroup, Math.cos(ang + 0.14) * 13.8, 10 + Math.sin(ang + 0.14) * 13.8, ang, 1.1);
+        }
+      };
+
+      entries.forEach(([key, url]) => {
+        gltfLoader.load(
+          url,
+          (gltf) => {
+            templates[key] = gltf.scene;
+            remaining -= 1;
+            if (remaining === 0) populateWorld();
+          },
+          undefined,
+          (err) => {
+            console.warn(`Falha ao carregar asset de ambiente ${url}:`, err);
+            remaining -= 1;
+            if (remaining === 0) populateWorld();
+          }
+        );
+      });
+    };
+    loadEnvironmentAssets();
+
+    // NPCs na Praça da Padaria
     villageNpcs.push(
       addNpcVisual(villageGroup, 'Mestre da Vila', 'quest', 0, -4.4, 0x2f68e0, 0xdbeafe, 0xfacc15, '#60a5fa'),
-      addNpcVisual(villageGroup, 'Mercadora', 'shop', 8.0, -2.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
+      addNpcVisual(villageGroup, 'Mercadora', 'shop', 8.2, -2.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
       addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -10.5, 5.2, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
       addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 9.2, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
-        'Os pães acabaram de sair! Lá fora há Slimes pulando pelo vale.',
+        'Os pães acabaram de sair! É só cruzar a ponte ao sul para ir ao Vale.',
         'A Pousada na casa rosa recupera todo seu HP e MP por 20 de ouro.'
       ]),
       addNpcVisual(villageGroup, 'Guarda Lucas', 'villager', -3.6, -18.5, 0x475569, 0x1e293b, 0xcbd5e1, '#93c5fd', [
-        'A barreira rúnica deixa só pessoas passarem. Nenhum monstro entra!',
-        'Siga pelo portão sul para chegar ao Vale do Córrego.'
+        'A ponte agora liga direto a Vila ao Vale. Cuidado lá fora!',
+        'No fundo do Vale fica o único portal: a entrada da Caverna de Gelo.'
       ]),
       addNpcVisual(villageGroup, 'Moradora Clara', 'villager', -5.4, -2.2, 0x8b5cf6, 0xff9ec7, null, '#c084fc', [
         'Você surgiu do nada na fonte! Fale com o Mestre da Vila para começar.'
       ])
     );
     loadMannequinNpcs();
-    portals.village.push(addPortalVisual(villageGroup, 0, -27.5, 0x38e2ff, 'Vale do Córrego', 'farm', 0, -26, 0));
 
-    // --- VALE DO CÓRREGO ---
-    const fGround = new THREE.Mesh(new THREE.CircleGeometry(54, 42), mat(0x4cb050));
-    fGround.rotation.x = -Math.PI / 2;
-    fGround.receiveShadow = true;
-    farmGroup.add(fGround);
-
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(88, 6.4), new THREE.MeshBasicMaterial({ map: waterTex }));
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(0, 0.04, -17);
-    farmGroup.add(river);
-    addBox(farmGroup, 6.4, 0.36, 8.2, 0, 0.18, -17, 0x9b683e, true);
-    addBox(farmGroup, 0.28, 1.0, 8.2, -3.05, 0.72, -17, 0x6b4324);
-    addBox(farmGroup, 0.28, 1.0, 8.2, 3.05, 0.72, -17, 0x6b4324);
-
-    addCyl(farmGroup, 1.85, 2.85, 7.2, -17, 3.6, 4, 0xf2dfc2, 10, true);
-    const millBlades = new THREE.Group();
-    millBlades.position.set(-14.9, 5.8, 4);
-    millBlades.rotation.y = Math.PI / 2;
-    addBox(millBlades, 0.38, 8.2, 0.14, 0, 0, 0, 0x80512c, true);
-    addBox(millBlades, 8.2, 0.38, 0.14, 0, 0, 0, 0x80512c, true);
-    farmGroup.add(millBlades);
-
-    addHouse(farmGroup, 17, -4, -Math.PI * 0.6, 0xfff0d6, 0xe05a3a, 5.4, 3.8, 4.8);
-    for (let i = 0; i < 6; i++) addBox(farmGroup, 2.2, 1.0, 1.1, 10 + (i % 2) * 3, 0.5, 6 + Math.floor(i / 2) * 2.2, 0xf5ca42, true);
-    addCyl(farmGroup, 0.12, 0.12, 2.2, 9.5, 1.1, 0, 0x704a2b, 6);
-    addBox(farmGroup, 1.8, 0.14, 0.14, 9.5, 1.65, 0, 0x704a2b);
-    addBox(farmGroup, 11, 6.2, 6, 0, 3.1, 32, 0x5c6278, true);
-    addBox(farmGroup, 4.8, 4.2, 2.2, 0, 2.1, 29.5, 0x161124);
-
-    for (let i = 0; i < 18; i++) {
-      const ang = (i / 18) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 0), mat(0x737d94));
-      rock.position.set(Math.cos(ang) * 36, 1.5, Math.sin(ang) * 36);
-      rock.castShadow = true;
-      addOutline(rock, 1.04);
-      farmGroup.add(rock);
-    }
-    addTree(farmGroup, -14, -6, 1.25, false);
-    addTree(farmGroup, 14, 18, 1.2, true);
-    addTree(farmGroup, -12, 18, 1.15, false);
-    createGrassField(farmGroup, 400, 2.5, 32, 0x6ee056, (x, z) => z > -21 && z < -13);
-    const fLeaves = createAmbientParticles(farmGroup, 90, 34, 10, 0xfef08a, 0.25);
-
-    portals.farm.push(
-      addPortalVisual(farmGroup, 0, -31, 0x34d399, 'Voltar à Vila', 'village', 0, -19, 0),
-      addPortalVisual(farmGroup, 0, 25.5, 0xe879f9, 'Covil do Troll (Chefe)', 'boss', 0, -10.5, 0)
+    // ÚNICO teletransporte entre mapas: entrada/saída da Caverna (Dungeon de Gelo)
+    portals.overworld.push(
+      addPortalVisual(villageGroup, 0, -89.2, 0xe879f9, 'Caverna de Gelo (Dungeon)', 'boss', 0, -39, 0)
     );
-
-    // --- COVIL DO TROLL ---
-    const bGround = new THREE.Mesh(new THREE.CircleGeometry(30, 36), mat(0x2d2948));
-    bGround.rotation.x = -Math.PI / 2;
-    bGround.receiveShadow = true;
-    bossGroup.add(bGround);
-    const runeDisc = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 13.0, 0.25, 32), mat(0x43548c));
-    runeDisc.position.y = 0.08;
-    runeDisc.receiveShadow = true;
-    bossGroup.add(runeDisc);
-    const runeRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.5, 9.8, 36),
-      new THREE.MeshBasicMaterial({ color: 0x64baff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    portals.boss.push(
+      addPortalVisual(bossGroup, 0, -42.4, 0x34d399, 'Voltar ao Vale', 'overworld', 0, -82, 0)
     );
-    runeRing.rotation.x = -Math.PI / 2;
-    runeRing.position.y = 0.22;
-    bossGroup.add(runeRing);
-    [0, 1, 2].forEach((idx) => {
-      const ang = Math.PI / 2 + idx * (Math.PI * 2 / 3);
-      const cx = Math.cos(ang) * 13.2;
-      const cz = Math.sin(ang) * 13.2;
-      addCyl(bossGroup, 1.4, 1.8, 1.4, cx, 0.7, cz, 0x52404f, 8, true);
-      const cry = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), new THREE.MeshBasicMaterial({ color: 0x6ad4ff }));
-      cry.position.set(cx, 2.8, cz);
-      cry.scale.y = 2.0;
-      addOutline(cry, 1.09, 0x1e3a8a);
-      bossGroup.add(cry);
-    });
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), mat(0x4f4870));
-      rock.position.set(Math.cos(ang) * 17.5, 1.4, Math.sin(ang) * 17.5);
-      addOutline(rock, 1.04);
-      bossGroup.add(rock);
-    }
-    const bSparks = createAmbientParticles(bossGroup, 85, 16, 11, 0x7dd3fc, 0.30);
-    portals.boss.push(addPortalVisual(bossGroup, 0, -11.5, 0x34d399, 'Voltar ao Vale', 'farm', 0, 20.5, Math.PI));
 
     // =========================================================================
     // 7. INIMIGOS ESTILO ANIME COM OUTLINE E EXPRESSÕES
@@ -2087,7 +2329,7 @@
     const worldLabels = document.getElementById('world-labels');
 
     const createEnemy = (kind, zone, x, z) => {
-      const parent = zone === 'boss' ? bossGroup : farmGroup;
+      const parent = zone === 'boss' ? bossGroup : villageGroup;
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       // Agrupa a malha procedural separada para poder escondê-la quando o GLB carregar
@@ -2230,17 +2472,22 @@
       return enemy;
     };
 
-    createEnemy('slime', 'farm', -6, -8);
-    createEnemy('slime', 'farm', 5, -9);
-    createEnemy('slime', 'farm', -2, -2);
-    createEnemy('slime', 'farm', 6, -1);
-    createEnemy('goblin', 'farm', -8, 8);
-    createEnemy('goblin', 'farm', 4, 10);
-    createEnemy('goblin', 'farm', 9, 14);
-    createEnemy('demon', 'farm', -6, 19);
-    createEnemy('demon', 'farm', 6, 21);
-    createEnemy('demon', 'farm', 0, 22);
-    createEnemy('troll', 'boss', 0, 7.5);
+    // Inimigos do Vale contínuo (Slimes → Goblins → Demônios até a Caverna)
+    createEnemy('slime', 'overworld', -6, -42);
+    createEnemy('slime', 'overworld', 5, -44);
+    createEnemy('slime', 'overworld', -2, -48);
+    createEnemy('slime', 'overworld', 6, -51);
+    createEnemy('goblin', 'overworld', -7, -58);
+    createEnemy('goblin', 'overworld', 5, -62);
+    createEnemy('goblin', 'overworld', 8, -66);
+    createEnemy('demon', 'overworld', -5, -74);
+    createEnemy('demon', 'overworld', 6, -77);
+    createEnemy('demon', 'overworld', 0, -82);
+
+    // Guardas da Dungeon de Gelo (no corredor curvo) + Chefe Troll na Arena
+    createEnemy('goblin', 'boss', dungeonCenterX(-24), -24);
+    createEnemy('demon', 'boss', dungeonCenterX(-14), -14);
+    createEnemy('troll', 'boss', 0, 14);
 
     // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
     const ENEMY_GLB_CONFIG = {
@@ -2388,21 +2635,22 @@
       setTimeout(() => el.remove(), 1850);
     };
 
-    const setZone = (zoneName, spawnX = 0, spawnZ = -10, yaw = 0) => {
+    const setZone = (rawZone, spawnX = 0, spawnZ = -10, yaw = 0) => {
       pendingAttack = null;
+      const zoneName = normalizeZone(rawZone);
       state.zone = zoneName;
       roomGroup.visible = false;
-      villageGroup.visible = zoneName === 'village';
-      farmGroup.visible = zoneName === 'farm';
+      villageGroup.visible = zoneName === 'overworld';
+      farmGroup.visible = zoneName === 'overworld';
       bossGroup.visible = zoneName === 'boss';
       cloudGroup.visible = zoneName !== 'boss';
       moonMesh.visible = zoneName === 'boss';
 
-      if (zoneName === 'village') {
+      if (zoneName === 'overworld') {
         skyUniforms.topColor.value.setHex(0x287bff);
         skyUniforms.midColor.value.setHex(0x88dcff);
         skyUniforms.bottomColor.value.setHex(0xfff1dc);
-        scene.fog = new THREE.FogExp2(0xcbe8ff, 0.0085);
+        scene.fog = new THREE.FogExp2(0xcbe8ff, 0.0072);
         sunLight.color.setHex(0xfff6e5);
         sunLight.intensity = 1.45;
         ambientLight.color.setHex(0xcbeeff);
@@ -2410,30 +2658,26 @@
         ambientLight.intensity = 0.92;
         rimLight.color.setHex(0xa5e8ff);
         rimLight.intensity = 0.5;
-      } else if (zoneName === 'farm') {
-        skyUniforms.topColor.value.setHex(0x1f8fa8);
-        skyUniforms.midColor.value.setHex(0x8ce2d4);
-        skyUniforms.bottomColor.value.setHex(0xfff3c4);
-        scene.fog = new THREE.FogExp2(0xbfe8de, 0.009);
-        sunLight.color.setHex(0xfff2cc);
-        sunLight.intensity = 1.35;
-        ambientLight.color.setHex(0xb5f0e2);
-        ambientLight.groundColor.setHex(0x4f6b50);
-        ambientLight.intensity = 0.9;
-        rimLight.color.setHex(0xffe599);
-        rimLight.intensity = 0.55;
+        enemies.filter((e) => e.zone === 'overworld' && !e.dead).forEach((e) => {
+          const oldRatio = e.hp / e.stats.maxHP;
+          e.stats = computeEnemyStats(e.kind, state.level);
+          e.hp = Math.max(1, Math.round(e.stats.maxHP * oldRatio));
+        });
+        currentOverworldSubzone = spawnZ < -26 ? 'farm' : 'village';
+        document.getElementById('hud-zone').textContent = spawnZ < -26 ? '📍 Vale do Córrego' : '📍 Vila da Padaria';
       } else {
         skyUniforms.topColor.value.setHex(0x130e2b);
         skyUniforms.midColor.value.setHex(0x2c2159);
         skyUniforms.bottomColor.value.setHex(0x523478);
-        scene.fog = new THREE.FogExp2(0x2c2254, 0.013);
+        scene.fog = new THREE.FogExp2(0x261f4d, 0.015);
         sunLight.color.setHex(0xd4c9ff);
         sunLight.intensity = 1.2;
         ambientLight.color.setHex(0x7c72c4);
         ambientLight.groundColor.setHex(0x282144);
-        ambientLight.intensity = 0.95;
+        ambientLight.intensity = 0.98;
         rimLight.color.setHex(0x7ee8ff);
-        rimLight.intensity = 0.9;
+        rimLight.intensity = 0.95;
+        document.getElementById('hud-zone').textContent = '📍 Caverna de Gelo (Dungeon)';
       }
 
       player.visible = true;
@@ -2441,17 +2685,6 @@
       player.rotation.y = yaw;
       camYaw = yaw;
       state.portalCooldown = 1.5;
-
-      if (zoneName === 'farm') {
-        enemies.filter((e) => e.zone === 'farm' && !e.dead).forEach((e) => {
-          const oldRatio = e.hp / e.stats.maxHP;
-          e.stats = computeEnemyStats(e.kind, state.level);
-          e.hp = Math.max(1, Math.round(e.stats.maxHP * oldRatio));
-        });
-      }
-
-      const zoneNames = { village: '📍 Vila Cercada', farm: '📍 Vale do Córrego', boss: '📍 Covil do Troll' };
-      document.getElementById('hud-zone').textContent = zoneNames[zoneName];
       updateHud();
     };
 
@@ -3072,22 +3305,29 @@
         let nextX = player.position.x + worldX * moveSpeed * simDt;
         let nextZ = player.position.z + worldZ * moveSpeed * simDt;
 
-        if (state.zone === 'village') {
-          const r = Math.hypot(nextX, nextZ);
-          const inGate = nextZ < -18 && Math.abs(nextX) < 3.0;
-          if (!inGate && r > 20.5 && r < 23.0) { nextX = player.position.x; nextZ = player.position.z; }
-          if (Math.hypot(nextX, nextZ) > 31) { nextX = player.position.x; nextZ = player.position.z; }
-        } else if (state.zone === 'farm') {
-          const r = Math.hypot(nextX, nextZ);
-          if (r > 33) { nextX *= 33 / r; nextZ *= 33 / r; }
-        } else if (state.zone === 'boss') {
-          const r = Math.hypot(nextX, nextZ);
-          if (r > 13.8) { nextX *= 13.8 / r; nextZ *= 13.8 / r; }
-        }
+        const clamped = state.zone === 'boss'
+          ? clampDungeonPosition(nextX, nextZ, 0.55)
+          : clampOverworldPosition(nextX, nextZ, 0.55);
+        nextX = clamped.x;
+        nextZ = clamped.z;
 
         player.position.x = nextX; player.position.z = nextZ;
         player.rotation.y = Math.atan2(worldX, worldZ);
         isMoving = true;
+
+        // Atualiza nome da região e atmosfera suavemente ao cruzar a ponte (sem loading!)
+        if (state.zone === 'overworld') {
+          const sub = nextZ < -29 ? 'farm' : 'village';
+          if (sub !== currentOverworldSubzone) {
+            currentOverworldSubzone = sub;
+            document.getElementById('hud-zone').textContent = sub === 'farm' ? '📍 Vale do Córrego' : '📍 Vila da Padaria';
+            showToast(sub === 'farm' ? 'Vale do Córrego' : 'Vila da Padaria', '#7ee8ff');
+          }
+          const caveBlend = Math.max(0, Math.min(1, (-nextZ - 66) / 24));
+          const targetFog = caveBlend > 0.01 ? 0x3b486b : (sub === 'farm' ? 0xbfe8de : 0xcbe8ff);
+          scene.fog.color.lerp(new THREE.Color(targetFog), 1 - Math.exp(-2.2 * dt));
+          scene.fog.density += ((0.0072 + caveBlend * 0.007) - scene.fog.density) * (1 - Math.exp(-2.2 * dt));
+        }
       }
 
       if (pendingAttack) {
@@ -3139,9 +3379,13 @@
         }
       }
 
-      fCrystal.rotation.y = now * 1.3;
-      fCrystal.position.y = 1.98 + Math.sin(now * 2.2) * 0.15;
-      millBlades.rotation.z = now * 0.85;
+      if (dynamicProps.crystal) {
+        dynamicProps.crystal.rotation.y = now * 1.3;
+        dynamicProps.crystal.position.y = 2.38 + Math.sin(now * 2.2) * 0.14;
+      }
+      if (dynamicProps.blades) {
+        dynamicProps.blades.rotation.z = now * 0.85;
+      }
 
       // Partículas de impacto
       for (let i = bursts.length - 1; i >= 0; i--) {
@@ -3223,19 +3467,15 @@
 
         if (e.glb) e.glb.mixer.update(simDt);
 
-        // Aplica knockback suave com atrito exponencial respeitando os limites da arena
+        // Aplica knockback suave com atrito exponencial respeitando os limites do mapa
         if (e.kbVx || e.kbVz) {
           const nextEx = e.group.position.x + e.kbVx * simDt;
           const nextEz = e.group.position.z + e.kbVz * simDt;
-          const maxR = state.zone === 'boss' ? 13.8 : 33;
-          const er = Math.hypot(nextEx, nextEz);
-          if (er > maxR) {
-            e.group.position.x = (nextEx / er) * maxR;
-            e.group.position.z = (nextEz / er) * maxR;
-          } else {
-            e.group.position.x = nextEx;
-            e.group.position.z = nextEz;
-          }
+          const eClamped = state.zone === 'boss'
+            ? clampDungeonPosition(nextEx, nextEz, 0.7)
+            : clampOverworldPosition(nextEx, nextEz, 0.7);
+          e.group.position.x = eClamped.x;
+          e.group.position.z = eClamped.z;
           const drag = Math.exp(-12 * simDt);
           e.kbVx *= drag;
           e.kbVz *= drag;
@@ -3437,7 +3677,7 @@
       }
 
       nearestNpc = null;
-      if (state.zone === 'village') {
+      if (state.zone === 'overworld') {
         let bestD = 3.5;
         for (const n of villageNpcs) {
           // Patrulha/passeio dos NPCs com rotina (pausa quando em diálogo)
