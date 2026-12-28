@@ -1950,6 +1950,18 @@
 
     // Métricas globais para prova de performance no navegador
     // Debug: ?debug=1 ativa badge FPS/DC/TRIS e tecla T para câmera top-down
+    // Comparativo de texturas CC0 no recorte: ?tex=hoakit (padrão) ou ?tex=kalponic
+    const activeTexPack = new URLSearchParams(window.location.search).get('tex') === 'kalponic' ? 'kalponic' : 'hoakit';
+    const testTexLoader = new THREE.TextureLoader();
+    const loadTestAlbedo = (file, repX = 1, repY = 1) => {
+      const tex = testTexLoader.load(`./assets/texturas-teste/${activeTexPack}/${file}`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repX, repY);
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    };
     let debugTopDown = false;
     window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
     const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
@@ -3059,6 +3071,47 @@
       hInst.instanceMatrix.needsUpdate = true;
       g.add(hInst);
 
+      // Superfície de teste (recorte comparativo): calçamento da praça
+      const plazaTestDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(8.6, 36),
+        new THREE.MeshToonMaterial({
+          map: loadTestAlbedo('praca-calcamento.webp', 5, 5),
+          color: 0xf5ead8,
+          gradientMap: toonGradient
+        })
+      );
+      plazaTestDisc.rotation.x = -Math.PI / 2;
+      plazaTestDisc.position.set(0, 0.028, 0);
+      plazaTestDisc.receiveShadow = true;
+      parent.add(plazaTestDisc);
+
+      // Superfície de teste (recorte comparativo): começo da trilha da floresta (grama da borda + terra)
+      const trailGrassPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 30.5),
+        new THREE.MeshToonMaterial({
+          map: loadTestAlbedo('trilha-grama.webp', 7, 6),
+          color: 0xb8d49c,
+          gradientMap: toonGradient
+        })
+      );
+      trailGrassPatch.rotation.x = -Math.PI / 2;
+      trailGrassPatch.position.set(0, 0.022, -50.8);
+      trailGrassPatch.receiveShadow = true;
+      parent.add(trailGrassPatch);
+
+      const trailDirtPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 30.5),
+        new THREE.MeshToonMaterial({
+          map: loadTestAlbedo('trilha-terra.webp', 1.6, 8.5),
+          color: 0xf0dec4,
+          gradientMap: toonGradient
+        })
+      );
+      trailDirtPatch.rotation.x = -Math.PI / 2;
+      trailDirtPatch.position.set(0, 0.032, -50.8);
+      trailDirtPatch.receiveShadow = true;
+      parent.add(trailDirtPatch);
+
       parent.add(g);
     };
     buildForestGraybox(villageGroup);
@@ -3066,10 +3119,22 @@
     // GRAYBOX: muro completo da vila com 4 torres de canto e 1 portal alinhado com a rua e ponte (substituir na modelagem final)
     const buildVillageWallGraybox = (parent) => {
       const g = new THREE.Group();
-      const wallMat = mat(0x9b958d);
-      const towerMat = mat(0x8d8882);
+      const wallMat = new THREE.MeshToonMaterial({
+        map: loadTestAlbedo('muro-pedra.webp', 6, 1.5),
+        color: 0xe6ddd0,
+        gradientMap: toonGradient
+      });
+      const towerMat = new THREE.MeshToonMaterial({
+        map: loadTestAlbedo('muro-pedra.webp', 2, 2),
+        color: 0xddd4c8,
+        gradientMap: toonGradient
+      });
       const roofMat = mat(0xb85042);
-      const trimMat = mat(0x6e6963);
+      const trimMat = new THREE.MeshToonMaterial({
+        map: loadTestAlbedo('muro-pedra.webp', 1, 1),
+        color: 0xd0c6b9,
+        gradientMap: toonGradient
+      });
       const wallH = 4.2;
       const wallT = 1.6;
 
@@ -3254,14 +3319,19 @@
         addTorch(Math.cos(ang + 0.24) * 13.0, 24 + Math.sin(ang + 0.24) * 13.0);
       }
 
-      // Boca da caverna em GRAYBOX na saída da floresta (visível de longe na chegada da trilha!)
+      // Boca da caverna em GRAYBOX na saída da floresta (pedra fria do recorte comparativo)
+      const caveMouthMat = new THREE.MeshToonMaterial({
+        map: loadTestAlbedo('caverna-pedra.webp', 2, 2.5),
+        color: 0x8aa8d6,
+        gradientMap: toonGradient
+      });
       const mouth = new THREE.Group();
       mouth.position.set(0, 0, -222.2);
-      const mLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), wallMat);
+      const mLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), caveMouthMat);
       mLeft.position.set(-5.8, 4.6, 0);
-      const mRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), wallMat);
+      const mRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), caveMouthMat);
       mRight.position.set(5.8, 4.6, 0);
-      const mTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 4.0, 5.2), archMat);
+      const mTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 4.0, 5.2), caveMouthMat);
       mTop.position.set(0, 10.6, 0);
       const mBack = new THREE.Mesh(new THREE.BoxGeometry(9.0, 9.0, 1.2), mat(0x0b0e18));
       mBack.position.set(0, 4.5, -2.2);
@@ -3339,7 +3409,22 @@
         if (fonteObj) dynamicProps.crystal = fonteObj.getObjectByName('Crystal') || null;
 
         // Fileira Norte (viradas para a praça / sul)
-        placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10);                              // Padaria
+        // Recorte comparativo: somente a Padaria recebe as texturas de parede/telha/madeira do pack ativo
+        const padariaObj = placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10);
+        if (padariaObj) {
+          const padPlasterMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-parede.webp', 2, 2), color: 0xf4ead8, gradientMap: toonGradient });
+          const padRoofMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-telha.webp', 3, 2), color: 0xf2c8bc, gradientMap: toonGradient });
+          const padWoodMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-madeira.webp', 2, 2), color: 0xe8d0b8, gradientMap: toonGradient });
+          const padStoneMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('muro-pedra.webp', 2, 2), color: 0xe6ddd0, gradientMap: toonGradient });
+          padariaObj.traverse((obj) => {
+            if (!obj.isMesh) return;
+            const n = obj.name || '';
+            if (n.startsWith('Walls')) obj.material = padPlasterMat;
+            else if (n.startsWith('Roof') || n.startsWith('DoorAwning')) obj.material = padRoofMat;
+            else if (n.startsWith('Beam') || n.startsWith('Door') || n.startsWith('Post') || n.startsWith('Ridge') || n.startsWith('WinFrame') || n.startsWith('SideWinF') || n.startsWith('FlowerBox')) obj.material = padWoodMat;
+            else if (n.startsWith('Base') || n.startsWith('Step') || n.startsWith('Chimney')) obj.material = padStoneMat;
+          });
+        }
         placeEnv(templates, 'casa', villageGroup, -12.5, 14.5, Math.PI, 0.94, { tintHex: 0xffe4ec });   // Casa NO
         placeEnv(templates, 'casa', villageGroup, 12.5, 14.5, Math.PI, 0.94, { tintHex: 0xd9ecff });    // Casa NE
         // Fileira Oeste (viradas para o leste / rua principal)
@@ -4959,7 +5044,7 @@
         window.__npcDebug.drawCalls = renderer.info.render.calls;
         window.__npcDebug.triangles = renderer.info.render.triangles;
         if (showPerfReadout && perfReadoutEl) {
-          perfReadoutEl.textContent = `FPS: ${window.__npcDebug.fps} | DC: ${window.__npcDebug.drawCalls} | TRIS: ${window.__npcDebug.triangles}`;
+          perfReadoutEl.textContent = `FPS: ${window.__npcDebug.fps} | DC: ${window.__npcDebug.drawCalls} | TRIS: ${window.__npcDebug.triangles} | TEX: ${activeTexPack}`;
         }
         fpsFrames = 0;
         fpsAccum = 0;

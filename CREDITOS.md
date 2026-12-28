@@ -12,3 +12,11 @@ Modelos de árvores, arbustos, grama, flores, pedras e cogumelo selecionados e o
 
 Uso comercial permitido sem restrições.
 
+## Texturas de teste comparativo (`assets/texturas-teste/`)
+
+- **HoaKit Seamless Textures (Standard gratuito):** `assets/texturas-teste/hoakit/` — por **HoaKit** (https://hoakit.itch.io/seamless-textures-pack), licenciado sob **CC0 1.0 Universal** (uso comercial permitido).
+- **Kalponic Painterly Vol. 3 (versão gratuita, 20 texturas):** `assets/texturas-teste/kalponic/` — por **Kalponic Studio** (https://kalponic-studio.itch.io/painterly-textures-vol-3), licenciado sob **CC0 1.0 Universal** (uso comercial permitido).
+
+Somente mapas de cor (*albedo*) redimensionados para `512×512` (e `256×256` em madeira) em WebP.
+
+
