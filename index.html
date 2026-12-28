@@ -1843,7 +1843,16 @@
 
     // Métricas globais para prova de performance no navegador
     // Debug: ?debug=1 ativa badge FPS/DC/TRIS e tecla T para câmera top-down
-    // Texturas albedo CC0 (HoaKit Standard, 512/256px WebP)
+    let debugTopDown = false;
+    window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
+    const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
+    const perfReadoutEl = document.getElementById('perf-readout');
+    if (showPerfReadout && perfReadoutEl) perfReadoutEl.style.display = 'block';
+
+    // Eixos do personagem para a animação procedural dos NPCs (rotateBoneCharAxis)
+    const AXIS_X = new THREE.Vector3(1, 0, 0);
+    const AXIS_Y = new THREE.Vector3(0, 1, 0);
+    const AXIS_Z = new THREE.Vector3(0, 0, 1);
     const toToonSkinMaterial = (origMat, skinHex) => {
       const opts = { color: skinHex, gradientMap: toonGradient };
       if (origMat && origMat.map) opts.map = origMat.map;
