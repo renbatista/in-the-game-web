@@ -599,6 +599,7 @@
   <div id="world-labels"></div>
   <div id="toasts"></div>
   <div id="flash-overlay">ENTRANDO NO JOGO...</div>
+  <div id="perf-readout" style="display:none;position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:20;padding:4px 10px;border-radius:8px;background:rgba(15,12,30,0.78);color:#fde68a;font:600 11px/1.3 monospace;pointer-events:none;white-space:nowrap;"></div>
 
   <!-- HUD de jogo -->
   <div id="hud">
@@ -1437,7 +1438,10 @@
     };
 
     // Métricas globais para prova de performance no navegador
-    window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, npcs: [] };
+    window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
+    const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
+    const perfReadoutEl = document.getElementById('perf-readout');
+    if (showPerfReadout && perfReadoutEl) perfReadoutEl.style.display = 'block';
 
     const AXIS_X = new THREE.Vector3(1, 0, 0);
     const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -2099,8 +2103,7 @@
     river.position.set(0, 0.04, -29);
     villageGroup.add(river);
 
-    // Campo de grama estilizada cobrindo Vila e Vale (evita a estrada e o córrego)
-    createGrassField(villageGroup, 520, 4.2, 21.5, 0x7be85d, (x, z) => (Math.abs(x) < 3.6 && z < 12) || (z < -23 && z > -35));
+    // Grama antiga (cones) substituída pelos modelos instanciados do Quaternius em assets/natureza/
     const vPetals = createAmbientParticles(villageGroup, 95, 26, 10, 0xffb3d9, 0.28);
     const fLeaves = createAmbientParticles(farmGroup, 95, 34, 10, 0xfef08a, 0.25);
     farmGroup.position.set(0, 0, -60);
@@ -2225,48 +2228,14 @@
         placeEnv(templates, 'casa', villageGroup, -13, -9, Math.PI * 0.65, 0.92, { tintHex: 0xfff5c9 }); // Casa Amarela
         placeEnv(templates, 'barraca', villageGroup, 10.5, -2.5, -Math.PI * 0.5, 1.05);
 
-        // Árvores e cerejeiras emoldurando a Vila
-        const vTrees = [
-          [-19, 17, 1.25, 0xffb3d9], [19, 16, 1.18, 0xffb3d9], [-19, -15, 1.12, 0xffb3d9],
-          [18, -14, 1.22, null],     [10, 19, 1.02, null],     [-10, 19, 1.08, 0xffc6e3]
-        ];
-        vTrees.forEach(([tx, tz, sc, lt], idx) => {
-          placeEnv(templates, 'arvore', villageGroup, tx, tz, idx * 1.1, sc, lt ? { leafTintHex: lt } : {});
-          overworldColliders.push({ x: tx, z: tz, r: 1.0 });
-        });
-
+        // Vila da Padaria: estruturas originais preservadas; vegetação/rochas vêm do pack Quaternius CC0
         // === PONTE ARQUEADA LIGANDO VILA ↔ VALE (sem teletransporte!) ===
         placeEnv(templates, 'ponte', villageGroup, 0, -29, 0, 1.12, { y: -0.06 });
-        // Rochas naturais flanqueando as margens do córrego
-        for (const [rx, rz, sc, rot] of [
-          [-6.5, -25.5, 1.1, 0.4], [6.5, -25.5, 1.2, 1.6], [-12.5, -26, 1.35, 2.2], [12.5, -25, 1.25, 0.8],
-          [-6.5, -33.2, 1.15, 2.0], [6.5, -33.0, 1.1, 0.3], [-14.0, -33.5, 1.4, 1.1], [14.5, -33.0, 1.3, 2.8]
-        ]) {
-          placeEnv(templates, 'rocha', villageGroup, rx, rz, rot, sc);
-        }
 
         // === OVERWORLD: VALE DO CÓRREGO ===
         const millObj = placeEnv(templates, 'moinho', villageGroup, -16, -42, Math.PI * 0.25, 1.08);
         if (millObj) dynamicProps.blades = millObj.getObjectByName('Blades') || null;
         placeEnv(templates, 'casa', villageGroup, 18, -46, -Math.PI * 0.55, 0.96, { tintHex: 0xffe8cc });
-
-        const fTrees = [
-          [-10, -39, 1.08, null], [11, -39, 1.15, null], [-19, -56, 1.25, null],
-          [19, -58, 1.20, null],  [-17, -70, 1.18, 0xffb3d9], [16, -71, 1.22, null],
-          [-11, -84, 1.05, null], [11, -84, 1.10, null]
-        ];
-        fTrees.forEach(([tx, tz, sc, lt], idx) => {
-          placeEnv(templates, 'arvore', villageGroup, tx, tz, idx * 0.9, sc, lt ? { leafTintHex: lt } : {});
-        });
-
-        // Contorno rochoso natural fechando o Vale
-        for (let i = 0; i < 16; i++) {
-          const ang = (i / 15) * Math.PI;
-          const rx = Math.cos(ang) * 32.5;
-          const rz = -62 - Math.sin(ang) * 31.5;
-          if (Math.abs(rx) < 5.5 && rz < -86) continue;
-          placeEnv(templates, 'rocha', villageGroup, rx, rz, i * 0.8, 1.8 + (i % 3) * 0.35);
-        }
 
         // === ENTRADA DA CAVERNA (ÚNICO teletransporte do Overworld!) ===
         placeEnv(templates, 'portal', villageGroup, 0, -90.5, 0, 1.18);
@@ -2329,6 +2298,340 @@
       });
     };
     loadEnvironmentAssets();
+
+    // --- VEGETAÇÃO E NATUREZA ESTILIZADA (Quaternius Stylized Nature MegaKit, CC0) ---
+    const NATURE_PATHS = {
+      frondosa:     './assets/natureza/arvore-frondosa.glb',
+      pinheiro:     './assets/natureza/arvore-pinheiro.glb',
+      torcida:      './assets/natureza/arvore-torcida.glb',
+      arbusto:      './assets/natureza/arbusto.glb',
+      arbustoFlor:  './assets/natureza/arbusto-flores.glb',
+      grama:        './assets/natureza/grama.glb',
+      flor:         './assets/natureza/flor.glb',
+      pedraGrande:  './assets/natureza/pedra-grande.glb',
+      pedraMedia:   './assets/natureza/pedra-media.glb',
+      cogumelo:     './assets/natureza/cogumelo.glb'
+    };
+
+    const natureShaderUniforms = {
+      uTime: { value: 0 },
+      uCameraPos: { value: new THREE.Vector3() }
+    };
+
+    // Converte material do pack Quaternius para cel-shading 4 faixas + rim light golden hour
+    // e, na grama, adiciona vento suave e fade por distância direto na GPU.
+    const stylizeNatureMaterial = (origMat, { isGrass = false, rimColor = 0xffdfa8, rimStrength = 0.28 } = {}) => {
+      const matName = origMat?.name || '';
+      const isFoliage = /Leaves|Flowers|Grass/i.test(matName) || isGrass;
+      const isBark = /Bark/i.test(matName);
+      const useAlphaMask = isFoliage && !isGrass;
+
+      const baseColor = new THREE.Color(isFoliage ? 0xffffff : isBark ? 0xe6ccb5 : 0xffffff);
+      const toonMat = new THREE.MeshToonMaterial({
+        color: baseColor,
+        map: origMat?.map || null,
+        gradientMap: toonGradient,
+        alphaTest: useAlphaMask ? 0.42 : 0,
+        transparent: false,
+        side: isFoliage ? THREE.DoubleSide : THREE.FrontSide
+      });
+
+      const cacheKey = isGrass ? 'nature-toon-grass-v1' : (isFoliage ? 'nature-toon-foliage-v1' : 'nature-toon-solid-v1');
+      toonMat.customProgramCacheKey = () => cacheKey;
+      toonMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRimColor = { value: new THREE.Color(rimColor) };
+        shader.uniforms.uRimStrength = { value: rimStrength };
+        if (isGrass) {
+          shader.uniforms.uTime = natureShaderUniforms.uTime;
+          shader.uniforms.uCameraPos = natureShaderUniforms.uCameraPos;
+          shader.vertexShader = shader.vertexShader.replace(
+            'void main() {',
+            'uniform float uTime;\nuniform vec3 uCameraPos;\nvoid main() {'
+          );
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              vec4 instOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+              float instDist = distance(uCameraPos, instOrigin.xyz);
+              float distFade = 1.0 - smoothstep(28.0, 46.0, instDist);
+              float hWeight = clamp(position.y, 0.0, 1.35);
+              float sway = sin(uTime * 1.9 + instOrigin.x * 0.48 + instOrigin.z * 0.37) * 0.13 * hWeight;
+              transformed.x += sway;
+              transformed.z += sway * 0.55;
+              transformed *= distFade;
+            #endif`
+          );
+        }
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'void main() {',
+          'uniform vec3 uRimColor;\nuniform float uRimStrength;\nvoid main() {'
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `float nRim = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0);
+          nRim = smoothstep(0.60, 0.94, nRim);
+          gl_FragColor.rgb += uRimColor * nRim * uRimStrength;
+          #include <dithering_fragment>`
+        );
+      };
+      return { toonMat, isFoliage, isBark };
+    };
+
+    // Cria outline inverted-hull leve compatível com InstancedMesh (somente troncos/pedras/cogumelos)
+    const createInstancedOutlineMat = (width = 0.032) => {
+      const outMat = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
+      outMat.customProgramCacheKey = () => `nature-outline-inst-${width}`;
+      outMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uOutlineWidth = { value: width };
+        shader.vertexShader = shader.vertexShader.replace(
+          'void main() {',
+          'attribute vec3 aSmoothNormal;\nuniform float uOutlineWidth;\nvoid main() {'
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed += normalize(aSmoothNormal) * uOutlineWidth;`
+        );
+      };
+      return outMat;
+    };
+
+    // Gera 1 InstancedMesh por sub-mesh do GLB, reusando geometria e material para ótimo FPS mobile
+    const createInstancedNature = (template, parent, items, { castShadow = true, receiveShadow = true, isGrass = false, outlineSolid = false, outlineWidth = 0.032 } = {}) => {
+      if (!template || !items.length) return [];
+      template.updateMatrixWorld(true);
+      const dummy = new THREE.Object3D();
+      const matTemp = new THREE.Matrix4();
+      const colorTemp = new THREE.Color();
+      const created = [];
+
+      template.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const geo = obj.geometry;
+        const origMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        const { toonMat, isFoliage, isBark } = stylizeNatureMaterial(origMat, { isGrass });
+
+        const inst = new THREE.InstancedMesh(geo, toonMat, items.length);
+        inst.castShadow = castShadow && !isGrass;
+        inst.receiveShadow = receiveShadow;
+
+        let outInst = null;
+        if (outlineSolid && !isFoliage) {
+          ensureSmoothOutlineNormals(geo);
+          outInst = new THREE.InstancedMesh(geo, createInstancedOutlineMat(isBark ? 0.018 : outlineWidth), items.length);
+          outInst.castShadow = false;
+          outInst.receiveShadow = false;
+        }
+
+        const localMat = obj.matrixWorld.clone();
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          dummy.position.set(it.x, it.y ?? 0, it.z);
+          dummy.rotation.set(it.rotX ?? 0, it.rotY ?? 0, it.rotZ ?? 0);
+          dummy.scale.setScalar(it.scale ?? 1);
+          dummy.updateMatrix();
+          matTemp.multiplyMatrices(dummy.matrix, localMat);
+          inst.setMatrixAt(i, matTemp);
+          if (outInst) outInst.setMatrixAt(i, matTemp);
+          if (it.tint != null && (!isBark || it.tintBark)) {
+            colorTemp.setHex(it.tint);
+            inst.setColorAt(i, colorTemp);
+          } else if (it.tint != null) {
+            colorTemp.setHex(0xffffff);
+            inst.setColorAt(i, colorTemp);
+          }
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        parent.add(inst);
+        created.push(inst);
+
+        if (outInst) {
+          outInst.instanceMatrix.needsUpdate = true;
+          parent.add(outInst);
+          created.push(outInst);
+        }
+      });
+      return created;
+    };
+
+    const loadNatureAssets = () => {
+      const entries = Object.entries(NATURE_PATHS);
+      const templates = {};
+      let remaining = entries.length;
+
+      // Gerador pseudoaleatório determinístico para evitar vegetação mudando a cada refresh
+      let seed = 42071;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const isBlockedSpot = (x, z, extraPad = 0) => {
+        // Praça da fonte, estrada central, ponte, córrego e entrada da caverna
+        if (Math.hypot(x, z) < 6.4 + extraPad) return true;
+        if (Math.abs(x) < 4.5 + extraPad && z <= 13 && z >= -92) return true;
+        if (z < -23.5 - extraPad && z > -34.5 + extraPad) return true;
+        if (Math.abs(x) < 6.8 + extraPad && z < -84) return true;
+        // Área central dos monstros no vale (mantém o combate livre)
+        if (Math.abs(x) < 9.5 + extraPad && z < -39 && z > -84) return true;
+        // Construções e NPCs
+        const keepClear = [
+          [0, 14, 4.4], [-14, 6, 4.0], [14, 8, 4.0], [-13, -9, 3.8],
+          [10.5, -2.5, 3.2], [-16, -42, 4.2], [18, -46, 4.1],
+          [0, -4.4, 2.0], [8.2, -2.5, 2.0], [-10.5, 5.2, 2.0], [0, 9.2, 2.0], [-3.6, -18.5, 2.0], [-5.4, -2.2, 2.0]
+        ];
+        for (const [cx, cz, cr] of keepClear) {
+          if (Math.hypot(x - cx, z - cz) < cr + extraPad) return true;
+        }
+        return false;
+      };
+
+      const populateNature = () => {
+        // === 1. ÁRVORES (3 tipos: frondosa, pinheiro e torcida) ===
+        const frondosaList = [
+          // Vila: moldura frontal/lateral e fundo atrás das casas
+          { x: -19.5, z: 16.5, scale: 1.15, rotY: 0.4, tint: 0xffd0e6 },
+          { x:  19.5, z: 15.5, scale: 1.10, rotY: 1.8, tint: 0xffd0e6 },
+          { x: -19.0, z: -15.5, scale: 1.08, rotY: 2.6, tint: 0xffe0a8 },
+          { x:  18.5, z: -14.5, scale: 1.16, rotY: 0.9, tint: 0xffffff },
+          { x:  10.5, z: 19.5, scale: 1.05, rotY: 3.1, tint: 0xffefc2 },
+          { x: -10.5, z: 19.5, scale: 1.06, rotY: 1.2, tint: 0xffd4ea },
+          // Vale: agrupamentos laterais
+          { x: -12.0, z: -38.5, scale: 1.08, rotY: 0.5, tint: 0xffe6b3 },
+          { x:  12.5, z: -39.5, scale: 1.12, rotY: 2.1, tint: 0xffffff },
+          { x: -21.0, z: -55.0, scale: 1.25, rotY: 1.4, tint: 0xffffff },
+          { x:  21.5, z: -57.5, scale: 1.20, rotY: 4.0, tint: 0xdff7d4 },
+          { x: -16.5, z: -72.0, scale: 1.15, rotY: 3.3, tint: 0xffd4e8 },
+          { x:  16.5, z: -73.0, scale: 1.18, rotY: 0.7, tint: 0xdff7d4 }
+        ];
+        const pinheiroList = [
+          // Fundo denso da Vila e encostas do Vale (dá profundidade e esconde o horizonte plano)
+          { x: -23.5, z:  4.0, scale: 1.22, rotY: 0.3 }, { x:  23.5, z:  3.0, scale: 1.18, rotY: 1.4 },
+          { x: -22.5, z: 11.5, scale: 1.08, rotY: 2.2 }, { x:  22.5, z: 10.5, scale: 1.15, rotY: 0.8 },
+          { x: -15.5, z: 22.5, scale: 1.28, rotY: 1.7 }, { x:  15.5, z: 22.5, scale: 1.25, rotY: 3.5 },
+          { x:  -5.5, z: 24.0, scale: 1.32, rotY: 0.9 }, { x:   5.5, z: 24.0, scale: 1.30, rotY: 2.6 },
+          { x: -24.5, z: -43.0, scale: 1.28, rotY: 1.1 }, { x:  25.0, z: -41.0, scale: 1.32, rotY: 2.8 },
+          { x: -26.0, z: -63.0, scale: 1.35, rotY: 0.4 }, { x:  26.0, z: -64.0, scale: 1.30, rotY: 1.9 },
+          { x: -23.0, z: -79.0, scale: 1.22, rotY: 3.1 }, { x:  22.5, z: -78.0, scale: 1.24, rotY: 0.6 },
+          { x: -12.0, z: -85.0, scale: 1.08, rotY: 1.5 }, { x:  12.0, z: -85.0, scale: 1.12, rotY: 2.9 },
+          { x: -15.5, z: -93.0, scale: 1.40, rotY: 0.2 }, { x:  15.5, z: -93.0, scale: 1.38, rotY: 2.3 }
+        ];
+        // A árvore torcida original tem ~16.7m de altura; escala ~0.44 a deixa com ~7.3m harmônicos
+        const torcidaList = [
+          { x: -16.8, z: -20.5, scale: 0.44, rotY: 0.8, tint: 0xd9f2d0 },
+          { x:  16.8, z: -20.0, scale: 0.42, rotY: 2.5, tint: 0xffd6e6 },
+          { x: -22.8, z: -36.8, scale: 0.46, rotY: 1.2, tint: 0xd2ebd0 },
+          { x:  22.5, z: -50.5, scale: 0.45, rotY: 3.7, tint: 0xe6f0d0 },
+          { x: -19.5, z: -64.5, scale: 0.48, rotY: 0.4, tint: 0xcbe8d4 },
+          { x:  19.0, z: -66.5, scale: 0.44, rotY: 2.1, tint: 0xcbe8d4 }
+        ];
+
+        createInstancedNature(templates.frondosa, villageGroup, frondosaList, { outlineSolid: true, outlineWidth: 0.036 });
+        createInstancedNature(templates.pinheiro, villageGroup, pinheiroList, { outlineSolid: true, outlineWidth: 0.034 });
+        createInstancedNature(templates.torcida,  villageGroup, torcidaList,  { outlineSolid: true, outlineWidth: 0.032 });
+
+        // Colisão justa apenas nos troncos dentro da área caminhável
+        for (const t of [...frondosaList, ...pinheiroList, ...torcidaList]) {
+          if (Math.hypot(t.x, t.z) <= 22.0 || (t.z < -34 && t.z > -88 && Math.abs(t.x) <= 28.0)) {
+            overworldColliders.push({ x: t.x, z: t.z, r: 0.68 });
+          }
+        }
+
+        // === 2. PEDRAS (2 tipos: grande e média) nas margens do córrego e anel do vale ===
+        const pedraGrandeList = [
+          { x: -12.5, z: -26.0, scale: 1.25, rotY: 2.2 }, { x:  12.5, z: -25.2, scale: 1.18, rotY: 0.8 },
+          { x: -14.2, z: -33.5, scale: 1.32, rotY: 1.1 }, { x:  14.5, z: -33.0, scale: 1.22, rotY: 2.8 }
+        ];
+        const pedraMediaList = [
+          { x: -6.8, z: -25.4, scale: 0.82, rotY: 0.4 }, { x:  6.8, z: -25.4, scale: 0.88, rotY: 1.6 },
+          { x: -6.8, z: -33.2, scale: 0.85, rotY: 2.0 }, { x:  6.8, z: -33.0, scale: 0.80, rotY: 0.3 }
+        ];
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 15) * Math.PI;
+          const rx = Math.cos(ang) * 32.0;
+          const rz = -62 - Math.sin(ang) * 31.0;
+          if (Math.abs(rx) < 5.5 && rz < -85) continue;
+          const target = i % 2 === 0 ? pedraGrandeList : pedraMediaList;
+          target.push({ x: rx, z: rz, scale: 1.55 + (i % 3) * 0.25, rotY: i * 0.9 });
+        }
+        createInstancedNature(templates.pedraGrande, villageGroup, pedraGrandeList, { outlineSolid: true, outlineWidth: 0.032 });
+        createInstancedNature(templates.pedraMedia,  villageGroup, pedraMediaList,  { outlineSolid: true, outlineWidth: 0.030 });
+        for (const r of pedraGrandeList) {
+          if (r.z > -88 && Math.abs(r.x) < 28) overworldColliders.push({ x: r.x, z: r.z, r: 1.05 });
+        }
+
+        // === 3. ARBUSTOS (normal e florido, SEM colisão) ===
+        const arbustoList = [];
+        const arbustoFlorList = [];
+        const bushSpots = [
+          [-9.5, 11.5, 1.05], [9.5, 11.5, 1.0], [-11.5, -13.5, 1.05], [11.5, -12.5, 1.02],
+          [-16.5, 1.5, 1.15], [16.5, 3.0, 1.1], [-7.0, 16.5, 1.0], [7.0, 16.5, 1.0],
+          [-13.5, -21.5, 1.1], [13.5, -21.5, 1.05], [-10.5, -36.5, 1.0], [10.5, -36.5, 1.0],
+          [-19.5, -45.5, 1.2], [14.0, -49.5, 1.15], [-21.5, -60.5, 1.15], [21.5, -61.5, 1.2],
+          [-15.5, -77.5, 1.05], [15.5, -77.5, 1.05], [-9.2, -83.2, 0.95], [9.2, -83.2, 0.95]
+        ];
+        bushSpots.forEach(([bx, bz, sc], i) => {
+          const item = { x: bx, z: bz, y: -0.02, scale: sc * (0.85 + rand() * 0.25), rotY: rand() * Math.PI * 2 };
+          if (i % 2 === 0) arbustoFlorList.push(item);
+          else arbustoList.push(item);
+        });
+        createInstancedNature(templates.arbusto, villageGroup, arbustoList, { castShadow: false, receiveShadow: true });
+        createInstancedNature(templates.arbustoFlor, villageGroup, arbustoFlorList, { castShadow: false, receiveShadow: true });
+
+        // === 4. FLORES E COGUMELOS (SEM colisão) ===
+        const florList = [];
+        const cogumeloList = [];
+        for (let i = 0; i < 64; i++) {
+          const inVillage = i < 36;
+          const x = inVillage ? (rand() * 2 - 1) * 19.5 : (rand() * 2 - 1) * 24.5;
+          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36 - rand() * 48;
+          if (isBlockedSpot(x, z, -0.4)) continue;
+          florList.push({ x, z, y: 0, scale: 0.34 + rand() * 0.18, rotY: rand() * Math.PI * 2 });
+        }
+        [...frondosaList, ...torcidaList].forEach((t) => {
+          cogumeloList.push({
+            x: t.x + (rand() * 2 - 1) * 1.9,
+            z: t.z + (rand() * 2 - 1) * 1.9,
+            y: 0,
+            scale: 0.7 + rand() * 0.45,
+            rotY: rand() * Math.PI * 2
+          });
+        });
+        createInstancedNature(templates.flor, villageGroup, florList, { castShadow: false, receiveShadow: true });
+        createInstancedNature(templates.cogumelo, villageGroup, cogumeloList, { castShadow: false, receiveShadow: true, outlineSolid: true, outlineWidth: 0.018 });
+
+        // === 5. GRAMA INSTANCIADA COM VENTO E FADE POR DISTÂNCIA (SEM colisão) ===
+        const gramaList = [];
+        for (let i = 0; i < 420; i++) {
+          const inVillage = i < 230;
+          const x = inVillage ? (rand() * 2 - 1) * 21.0 : (rand() * 2 - 1) * 26.5;
+          const z = inVillage ? (rand() * 2 - 1) * 20.5 : -35.5 - rand() * 50;
+          if (isBlockedSpot(x, z, -0.25)) continue;
+          gramaList.push({ x, z, y: 0, scale: 0.36 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
+        }
+        createInstancedNature(templates.grama, villageGroup, gramaList, { castShadow: false, receiveShadow: true, isGrass: true });
+      };
+
+      entries.forEach(([key, url]) => {
+        gltfLoader.load(
+          url,
+          (gltf) => {
+            templates[key] = gltf.scene;
+            remaining -= 1;
+            if (remaining === 0) populateNature();
+          },
+          undefined,
+          (err) => {
+            console.warn(`Falha ao carregar natureza ${url}:`, err);
+            remaining -= 1;
+            if (remaining === 0) populateNature();
+          }
+        );
+      });
+    };
+    loadNatureAssets();
 
     // NPCs na Praça da Padaria
     villageNpcs.push(
@@ -2681,17 +2984,18 @@
       moonMesh.visible = zoneName === 'boss';
 
       if (zoneName === 'overworld') {
-        skyUniforms.topColor.value.setHex(0x287bff);
-        skyUniforms.midColor.value.setHex(0x88dcff);
-        skyUniforms.bottomColor.value.setHex(0xfff1dc);
-        scene.fog = new THREE.FogExp2(0xcbe8ff, 0.0072);
-        sunLight.color.setHex(0xfff6e5);
-        sunLight.intensity = 1.45;
-        ambientLight.color.setHex(0xcbeeff);
-        ambientLight.groundColor.setHex(0x627358);
-        ambientLight.intensity = 0.92;
-        rimLight.color.setHex(0xa5e8ff);
-        rimLight.intensity = 0.5;
+        // Clima golden hour conforme docs/guia-de-estilo.md (sol quente + sombras suaves azuladas)
+        skyUniforms.topColor.value.setHex(0x2f6fd6);
+        skyUniforms.midColor.value.setHex(0x8ec5f8);
+        skyUniforms.bottomColor.value.setHex(0xffd7a8);
+        scene.fog = new THREE.FogExp2(0xebd8c3, 0.0072);
+        sunLight.color.setHex(0xffe4b8);
+        sunLight.intensity = 1.5;
+        ambientLight.color.setHex(0xd6e6ff);
+        ambientLight.groundColor.setHex(0x6c6952);
+        ambientLight.intensity = 0.9;
+        rimLight.color.setHex(0xffd9a0);
+        rimLight.intensity = 0.55;
         enemies.filter((e) => e.zone === 'overworld' && !e.dead).forEach((e) => {
           const oldRatio = e.hp / e.stats.maxHP;
           e.stats = computeEnemyStats(e.kind, state.level);
@@ -3272,9 +3576,18 @@
       fpsAccum += dt;
       if (fpsAccum >= 1.0) {
         window.__npcDebug.fps = Math.round(fpsFrames / fpsAccum);
+        window.__npcDebug.drawCalls = renderer.info.render.calls;
+        window.__npcDebug.triangles = renderer.info.render.triangles;
+        if (showPerfReadout && perfReadoutEl) {
+          perfReadoutEl.textContent = `FPS: ${window.__npcDebug.fps} | DC: ${window.__npcDebug.drawCalls} | TRIS: ${window.__npcDebug.triangles}`;
+        }
         fpsFrames = 0;
         fpsAccum = 0;
       }
+
+      // Uniforms da grama (vento na GPU + fade por distância)
+      natureShaderUniforms.uTime.value = now;
+      natureShaderUniforms.uCameraPos.value.copy(camera.position);
 
       // Água anime rolando, nuvens e pétalas sempre vivos
       waterTex.offset.x = (now * 0.14) % 1;
