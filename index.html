@@ -2523,24 +2523,29 @@
     };
 
     // GRAYBOX: união exata das salas e corredores da caverna fechada + arena circular do Troll
+    // Cada lado indica se há parede (true) ou junção aberta (false) — zero parede invisível nas quinas!
     const DUNGEON_RECTS = [
-      { minX: -6.0, maxX:  6.0, minZ: -44.0, maxZ: -33.6 }, // Câmara de Entrada
-      { minX: -4.0, maxX:  4.0, minZ: -34.2, maxZ: -21.6 }, // Corredor 1 (Norte)
-      { minX: -4.2, maxX: 14.0, minZ: -22.0, maxZ: -14.0 }, // Curva Leste
-      { minX: -14.0, maxX: -3.8, minZ: -22.0, maxZ: -15.0 }, // Nicho Oeste (cristal)
-      { minX:  6.0, maxX: 14.0, minZ: -14.4, maxZ:  -1.6 }, // Corredor 2 (Norte)
-      { minX: -4.2, maxX: 14.0, minZ:  -2.0, maxZ:   6.0 }, // Curva Oeste de volta ao eixo
-      { minX: -4.5, maxX:  4.5, minZ:   5.6, maxZ:  12.5 }  // Entrada da Arena
+      { minX: -5.8, maxX:  5.8, minZ: -43.8, maxZ: -33.2, wL: true,  wR: true,  wB: true,  wF: false }, // Câmara de Entrada
+      { minX: -3.8, maxX:  3.8, minZ: -35.0, maxZ: -20.8, wL: true,  wR: true,  wB: false, wF: false }, // Corredor 1 (Norte)
+      { minX: -4.2, maxX: 13.8, minZ: -21.7, maxZ: -15.2, wL: false, wR: true,  wB: false, wF: false }, // Curva Leste
+      { minX: -13.8, maxX: -3.4, minZ: -21.7, maxZ: -15.2, wL: true,  wR: false, wB: true,  wF: true  }, // Nicho Oeste (cristal)
+      { minX:  6.3, maxX: 13.8, minZ: -16.2, maxZ:  -1.2, wL: true,  wR: true,  wB: false, wF: false }, // Corredor 2 (Norte)
+      { minX: -3.9, maxX: 13.8, minZ:  -1.6, maxZ:   5.5, wL: true,  wR: true,  wB: false, wF: false }, // Curva Oeste de volta ao eixo
+      { minX: -3.9, maxX:  4.1, minZ:   4.2, maxZ:  13.2, wL: true,  wR: true,  wB: false, wF: false }  // Entrada da Arena
     ];
     const ARENA_CENTER = { x: 0, z: 24 };
-    const ARENA_RADIUS = 14.5;
+    const ARENA_RADIUS = 14.3;
 
-    // Clamping de colisão da Caverna fechada (projeção no ponto mais próximo da união de salas)
+    // Clamping de colisão da Caverna fechada (projeção exata na união de salas com paredes marcadas)
     const clampDungeonPosition = (x, z, radius = 0.55) => {
       let bestX = x, bestZ = z, bestDist = Infinity;
       for (const r of DUNGEON_RECTS) {
-        const cx = Math.max(r.minX + radius, Math.min(r.maxX - radius, x));
-        const cz = Math.max(r.minZ + radius, Math.min(r.maxZ - radius, z));
+        const loX = r.minX + (r.wL ? radius : 0);
+        const hiX = r.maxX - (r.wR ? radius : 0);
+        const loZ = r.minZ + (r.wB ? radius : 0);
+        const hiZ = r.maxZ - (r.wF ? radius : 0);
+        const cx = Math.max(loX, Math.min(hiX, x));
+        const cz = Math.max(loZ, Math.min(hiZ, z));
         const d = Math.hypot(x - cx, z - cz);
         if (d < 0.0001) return { x, z };
         if (d < bestDist) { bestDist = d; bestX = cx; bestZ = cz; }
@@ -3130,9 +3135,9 @@
     // GRAYBOX: caverna fechada de pedra escura — labirinto até a Arena do Troll (substituir na modelagem final)
     const buildCaveGraybox = (parent) => {
       const g = new THREE.Group();
-      const floorMat = mat(0x2d324a);
-      const wallMat = mat(0x1f2336);
-      const archMat = mat(0x2a2f46);
+      const floorMat = mat(0x323a57);
+      const wallMat = mat(0x2a314c);
+      const archMat = mat(0x394163);
       const torchWood = mat(0x6e4a2e);
       const torchFlame = new THREE.MeshBasicMaterial({ color: 0xffb347 });
       const crystalMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
@@ -3187,7 +3192,8 @@
       addWall(4.4, -33.6, 6.5, -33.6);               // Ombro L entrada
       addWall(-4.5, -33.6, -4.5, -22.0);             // Oeste corredor 1
       addWall(4.5, -33.6, 4.5, -22.0);               // Leste corredor 1
-      addWall(-14.5, -22.4, 14.5, -22.4);            // Sul nicho + curva leste
+      addWall(-14.5, -22.4, -4.5, -22.4);            // Sul nicho oeste (deixa saída do corredor 1 ABERTA!)
+      addWall(4.5, -22.4, 14.5, -22.4);              // Sul curva leste (deixa saída do corredor 1 ABERTA!)
       addWall(-14.5, -22.4, -14.5, -14.5);           // Fundo nicho oeste
       addWall(-14.5, -14.5, 5.8, -14.5);             // Norte nicho + trecho curva
       addWall(14.5, -22.4, 14.5, 6.2);               // Leste curva leste + corredor 2 + curva oeste
