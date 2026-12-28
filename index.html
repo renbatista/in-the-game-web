@@ -1961,6 +1961,16 @@
       tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       return tex;
     };
+    // Carrega normal map Sobel seamless em NoColorSpace (mesmo repeat do albedo, mantém MeshToonMaterial)
+    const loadNormalTex = (file, repX = 1, repY = 1) => {
+      const tex = worldTexLoader.load(`./assets/texturas/normais/${file}`);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repX, repY);
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    };
     let debugTopDown = false;
     window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
     const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
@@ -3070,11 +3080,13 @@
       hInst.instanceMatrix.needsUpdate = true;
       g.add(hInst);
 
-      // Calçamento da praça (HoaKit CC0)
+      // Calçamento da praça (HoaKit CC0 + normal map Sobel seamless em MeshToonMaterial)
       const plazaTestDisc = new THREE.Mesh(
         new THREE.CircleGeometry(8.6, 36),
         new THREE.MeshToonMaterial({
           map: loadAlbedoTex('praca-calcamento.webp', 5, 5),
+          normalMap: loadNormalTex('praca-calcamento-normal.webp', 5, 5),
+          normalScale: new THREE.Vector2(0.75, 0.75),
           color: 0xf5ead8,
           gradientMap: toonGradient
         })
@@ -3084,11 +3096,13 @@
       plazaTestDisc.receiveShadow = true;
       parent.add(plazaTestDisc);
 
-      // Começo da trilha da floresta: grama da borda + terra (HoaKit CC0)
+      // Começo da trilha da floresta: grama da borda (normal bem suave) + terra (relevo moderado)
       const trailGrassPatch = new THREE.Mesh(
         new THREE.PlaneGeometry(36, 30.5),
         new THREE.MeshToonMaterial({
           map: loadAlbedoTex('trilha-grama.webp', 7, 6),
+          normalMap: loadNormalTex('trilha-grama-normal.webp', 7, 6),
+          normalScale: new THREE.Vector2(0.22, 0.22),
           color: 0xb8d49c,
           gradientMap: toonGradient
         })
@@ -3102,6 +3116,8 @@
         new THREE.PlaneGeometry(5.6, 30.5),
         new THREE.MeshToonMaterial({
           map: loadAlbedoTex('trilha-terra.webp', 1.6, 8.5),
+          normalMap: loadNormalTex('trilha-terra-normal.webp', 1.6, 8.5),
+          normalScale: new THREE.Vector2(0.65, 0.65),
           color: 0xf0dec4,
           gradientMap: toonGradient
         })
@@ -3110,6 +3126,110 @@
       trailDirtPatch.position.set(0, 0.032, -50.8);
       trailDirtPatch.receiveShadow = true;
       parent.add(trailDirtPatch);
+
+      // Camada 2 de relevo: pedrinhas/torrões + folhas secas instanciadas (sem colisão, 2 draw calls)
+      const reliefGroup = new THREE.Group();
+      const rd = new THREE.Object3D();
+      const rc = new THREE.Color();
+      let rSeed = 51509;
+      const rRand = () => {
+        rSeed = (rSeed * 1664525 + 1013904223) >>> 0;
+        return rSeed / 4294967296;
+      };
+
+      // Pedrinhas e torrões de terra (160 instâncias)
+      const pebbleGeo = new THREE.DodecahedronGeometry(0.11, 0);
+      const pebbleMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient });
+      const pebbleCount = 160;
+      const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+      const pebblePalette = [0xa89d8a, 0x8e7c64, 0x7a6a58, 0xbab09c, 0x6f5a46];
+      for (let i = 0; i < pebbleCount; i++) {
+        let px, pz, sx, sy, sz;
+        if (i < 70) {
+          // Juntas e bordas da praça circular
+          const ang = rRand() * Math.PI * 2;
+          const rr = 3.2 + rRand() * 5.6;
+          px = Math.cos(ang) * rr;
+          pz = Math.sin(ang) * rr;
+          sx = 0.8 + rRand() * 1.1; sy = 0.4 + rRand() * 0.45; sz = 0.8 + rRand() * 1.0;
+        } else {
+          // Bordas e trechos da trilha pós-ponte (z ∈ [-36, -65.5])
+          const onEdge = rRand() < 0.72;
+          const side = rRand() < 0.5 ? -1 : 1;
+          px = onEdge ? side * (1.8 + rRand() * 1.5) : (rRand() * 2 - 1) * 2.2;
+          pz = -36.0 - rRand() * 29.5;
+          sx = 0.75 + rRand() * 1.3; sy = 0.42 + rRand() * 0.5; sz = 0.75 + rRand() * 1.2;
+        }
+        rd.position.set(px, 0.035 + sy * 0.03, pz);
+        rd.rotation.set(rRand() * 0.4, rRand() * Math.PI * 2, rRand() * 0.4);
+        rd.scale.set(sx, sy, sz);
+        rd.updateMatrix();
+        pebbles.setMatrixAt(i, rd.matrix);
+        rc.setHex(pebblePalette[i % pebblePalette.length]);
+        pebbles.setColorAt(i, rc);
+      }
+      pebbles.instanceMatrix.needsUpdate = true;
+      pebbles.instanceColor.needsUpdate = true;
+      reliefGroup.add(pebbles);
+
+      // Folhas secas caídas na borda da praça e da trilha (90 instâncias)
+      const leafGeo = new THREE.PlaneGeometry(0.24, 0.14);
+      const leafMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, side: THREE.DoubleSide });
+      const leafCount = 90;
+      const leaves = new THREE.InstancedMesh(leafGeo, leafMat, leafCount);
+      const leafPalette = [0xc48b3b, 0xb26e32, 0xd4a84f, 0xa8642b];
+      for (let i = 0; i < leafCount; i++) {
+        let lx, lz;
+        if (i < 35) {
+          const ang = rRand() * Math.PI * 2;
+          const rr = 4.2 + rRand() * 4.8;
+          lx = Math.cos(ang) * rr;
+          lz = Math.sin(ang) * rr;
+        } else {
+          const side = rRand() < 0.5 ? -1 : 1;
+          lx = side * (2.0 + rRand() * 2.8);
+          lz = -36.2 - rRand() * 29.0;
+        }
+        rd.position.set(lx, 0.044, lz);
+        rd.rotation.set(-Math.PI * 0.5 + (rRand() - 0.5) * 0.18, rRand() * Math.PI * 2, (rRand() - 0.5) * 0.18);
+        const lsc = 0.75 + rRand() * 0.75;
+        rd.scale.set(lsc, lsc, lsc);
+        rd.updateMatrix();
+        leaves.setMatrixAt(i, rd.matrix);
+        rc.setHex(leafPalette[i % leafPalette.length]);
+        leaves.setColorAt(i, rc);
+      }
+      leaves.instanceMatrix.needsUpdate = true;
+      leaves.instanceColor.needsUpdate = true;
+      reliefGroup.add(leaves);
+
+      // Camada 3 de relevo: ondulação leve SOMENTE fora das áreas jogáveis (praça/trilha/piso jogável planos!)
+      const edgeBermMat = new THREE.MeshToonMaterial({ color: 0x457442, gradientMap: toonGradient, fog: true });
+      const makeBerm = (x, z, w, d, amp, segX = 8, segZ = 10) => {
+        const bg = new THREE.PlaneGeometry(w, d, segX, segZ);
+        const pos = bg.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i), vy = pos.getY(i);
+          const nx = vx / (w * 0.5), ny = vy / (d * 0.5);
+          const edge = Math.max(0, 1 - Math.max(Math.abs(nx), Math.abs(ny)) ** 2);
+          const wave = Math.sin(vx * 0.22 + x * 0.05) * Math.cos(vy * 0.18 + z * 0.05);
+          pos.setZ(i, edge * (amp * 0.65 + wave * amp * 0.55));
+        }
+        bg.computeVertexNormals();
+        const bm = new THREE.Mesh(bg, edgeBermMat);
+        bm.rotation.x = -Math.PI / 2;
+        bm.position.set(x, -0.06, z);
+        bm.receiveShadow = false;
+        reliefGroup.add(bm);
+      };
+      // Atrás do muro da vila (não jogável) e nas bordas externas fora da floresta (|x| > 64)
+      makeBerm(-31, 18, 16, 26, 2.2);
+      makeBerm(31, 18, 16, 26, 2.2);
+      makeBerm(0, 32, 54, 16, 2.6);
+      makeBerm(-74, -56, 18, 44, 2.4);
+      makeBerm(74, -56, 18, 44, 2.4);
+
+      parent.add(reliefGroup);
 
       parent.add(g);
     };
@@ -3120,17 +3240,23 @@
       const g = new THREE.Group();
       const wallMat = new THREE.MeshToonMaterial({
         map: loadAlbedoTex('muro-pedra.webp', 6, 1.5),
+        normalMap: loadNormalTex('muro-pedra-normal.webp', 6, 1.5),
+        normalScale: new THREE.Vector2(0.8, 0.8),
         color: 0xe6ddd0,
         gradientMap: toonGradient
       });
       const towerMat = new THREE.MeshToonMaterial({
         map: loadAlbedoTex('muro-pedra.webp', 2, 2),
+        normalMap: loadNormalTex('muro-pedra-normal.webp', 2, 2),
+        normalScale: new THREE.Vector2(0.8, 0.8),
         color: 0xddd4c8,
         gradientMap: toonGradient
       });
       const roofMat = mat(0xb85042);
       const trimMat = new THREE.MeshToonMaterial({
         map: loadAlbedoTex('muro-pedra.webp', 1, 1),
+        normalMap: loadNormalTex('muro-pedra-normal.webp', 1, 1),
+        normalScale: new THREE.Vector2(0.7, 0.7),
         color: 0xd0c6b9,
         gradientMap: toonGradient
       });
@@ -3318,9 +3444,11 @@
         addTorch(Math.cos(ang + 0.24) * 13.0, 24 + Math.sin(ang + 0.24) * 13.0);
       }
 
-      // Boca da caverna em GRAYBOX na saída da floresta (pedra fria HoaKit CC0)
+      // Boca da caverna em GRAYBOX na saída da floresta (pedra fria HoaKit CC0 + normal map)
       const caveMouthMat = new THREE.MeshToonMaterial({
         map: loadAlbedoTex('caverna-pedra.webp', 2, 2.5),
+        normalMap: loadNormalTex('caverna-pedra-normal.webp', 2, 2.5),
+        normalScale: new THREE.Vector2(0.95, 0.95),
         color: 0x8aa8d6,
         gradientMap: toonGradient
       });
@@ -3411,10 +3539,34 @@
         // Padaria com texturas HoaKit CC0 (telha com tint mais quente/claro para harmonizar com as outras casas)
         const padariaObj = placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10);
         if (padariaObj) {
-          const padPlasterMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-parede.webp', 2, 2), color: 0xf4ead8, gradientMap: toonGradient });
-          const padRoofMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-telha.webp', 3, 2), color: 0xffc6b8, gradientMap: toonGradient });
-          const padWoodMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-madeira.webp', 2, 2), color: 0xe8d0b8, gradientMap: toonGradient });
-          const padStoneMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('muro-pedra.webp', 2, 2), color: 0xe6ddd0, gradientMap: toonGradient });
+          const padPlasterMat = new THREE.MeshToonMaterial({
+            map: loadAlbedoTex('casa-parede.webp', 2, 2),
+            normalMap: loadNormalTex('casa-parede-normal.webp', 2, 2),
+            normalScale: new THREE.Vector2(0.45, 0.45),
+            color: 0xf4ead8,
+            gradientMap: toonGradient
+          });
+          const padRoofMat = new THREE.MeshToonMaterial({
+            map: loadAlbedoTex('casa-telha.webp', 3, 2),
+            normalMap: loadNormalTex('casa-telha-normal.webp', 3, 2),
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            color: 0xffc6b8,
+            gradientMap: toonGradient
+          });
+          const padWoodMat = new THREE.MeshToonMaterial({
+            map: loadAlbedoTex('casa-madeira.webp', 2, 2),
+            normalMap: loadNormalTex('casa-madeira-normal.webp', 2, 2),
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            color: 0xe8d0b8,
+            gradientMap: toonGradient
+          });
+          const padStoneMat = new THREE.MeshToonMaterial({
+            map: loadAlbedoTex('muro-pedra.webp', 2, 2),
+            normalMap: loadNormalTex('muro-pedra-normal.webp', 2, 2),
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            color: 0xe6ddd0,
+            gradientMap: toonGradient
+          });
           padariaObj.traverse((obj) => {
             if (!obj.isMesh) return;
             const n = obj.name || '';
@@ -3813,6 +3965,20 @@
           const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36.5 - rand() * 180.0;
           if (isBlockedSpot(x, z, -0.25)) continue;
           gramaList.push({ x, z, y: 0, scale: 0.36 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
+        }
+        // Camada 2 de relevo: tufos extras nas bordas da praça circular e da trilha pós-ponte (sem colisão)
+        for (let i = 0; i < 36; i++) {
+          const ang = (i / 36) * Math.PI * 2;
+          const rx = Math.cos(ang) * (8.2 + rand() * 1.1);
+          const rz = Math.sin(ang) * (8.2 + rand() * 1.1);
+          if (Math.abs(rx) < 3.4 && rz < -4) continue;
+          gramaList.push({ x: rx, z: rz, y: 0, scale: 0.38 + rand() * 0.22, rotY: rand() * Math.PI * 2 });
+        }
+        for (let i = 0; i < 72; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          const tx = side * (2.6 + rand() * 2.4);
+          const tz = -36.2 - rand() * 29.0;
+          gramaList.push({ x: tx, z: tz, y: 0, scale: 0.42 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
         }
         createInstancedNature(templates.grama, villageGroup, gramaList, { castShadow: false, receiveShadow: true, isGrass: true });
       };
