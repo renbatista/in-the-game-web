@@ -1655,7 +1655,7 @@
     renderer.toneMappingExposure = 1.08;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 420);
 
     // Cúpula do céu com gradiente suave estilo anime (muda paleta por área)
     const skyUniforms = {
@@ -1664,7 +1664,7 @@
       bottomColor: { value: new THREE.Color(0xfff1d6) }
     };
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(180, 24, 16),
+      new THREE.SphereGeometry(320, 24, 16),
       new THREE.ShaderMaterial({
         uniforms: skyUniforms,
         side: THREE.BackSide,
@@ -1736,6 +1736,7 @@
     sunLight.shadow.camera.top = sc;
     sunLight.shadow.camera.bottom = -sc;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
     // Luz de contorno (rim light) para destacar silhueta dos personagens escuros
     const rimLight = new THREE.DirectionalLight(0xa5e8ff, 0.52);
@@ -2459,16 +2460,16 @@
 
     // Mantém o centro do corpo dentro das margens, dos muros da vila e dos corrimãos, inclusive no ar.
     const clampOverworldBounds = (x, z, radius, previous) => {
-      let nx = x, nz = Math.max(-90.5 + radius, Math.min(21.1 - radius, z));
+      let nx = x, nz = Math.max(-221.5 + radius, Math.min(21.1 - radius, z));
       const halfWidth = 3.07 - radius;
-      // Na margem do vale, o acesso lateral termina na água e na face externa do corrimão.
+      // Na margem da floresta, o acesso lateral termina na água e na face externa do corrimão.
       const outerRail = 3.56 + radius;
       if (previous && previous.z < -29 && Math.abs(previous.x) >= outerRail && nz < -29) {
         if (nz >= -35.18 - radius) {
           nx = Math.sign(previous.x) * Math.max(outerRail, Math.abs(nx));
         }
         nz = Math.min(nz, -33.8 - radius);
-        const maxX = nz < -83 ? 8.5 : 28 - radius;
+        const maxX = nz < -210 ? 10.0 : 62.0 - radius;
         return { x: Math.max(-maxX, Math.min(maxX, nx)), z: nz };
       }
       // Faixa do muro sul da vila (z ≈ -21): saída única pelo vão do portal (|x| <= 3.07 - r)
@@ -2489,7 +2490,7 @@
         }
       }
       if (nz < -35.75) {
-        const maxX = nz < -83 ? 8.5 : 28 - radius;
+        const maxX = nz < -210 ? 10.0 : 62.0 - radius;
         nx = Math.max(-maxX, Math.min(maxX, nx));
       } else {
         // Interior da vila murada (x ∈ [-22, 22], z ∈ [-21, 22]) — colisão na face interna do muro
@@ -2682,54 +2683,54 @@
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, W, H);
 
-      // Modulação suave de macro-região: Vila dourada -> Vale fresco -> Caverna fria
+      // Modulação suave de macro-região: Vila dourada -> Floresta -> Caverna fria
       const regionGrad = ctx.createLinearGradient(0, 0, 0, H);
       regionGrad.addColorStop(0.00, 'rgba(116, 158, 66, 0.16)');
-      regionGrad.addColorStop(0.38, 'rgba(92, 138, 68, 0.06)');
-      regionGrad.addColorStop(0.72, 'rgba(54, 108, 74, 0.24)');
-      regionGrad.addColorStop(0.92, 'rgba(46, 86, 88, 0.50)');
-      regionGrad.addColorStop(1.00, 'rgba(44, 66, 78, 0.68)');
+      regionGrad.addColorStop(0.24, 'rgba(92, 138, 68, 0.06)');
+      regionGrad.addColorStop(0.76, 'rgba(54, 108, 74, 0.22)');
+      regionGrad.addColorStop(0.90, 'rgba(46, 86, 88, 0.44)');
+      regionGrad.addColorStop(1.00, 'rgba(44, 66, 78, 0.64)');
       ctx.fillStyle = regionGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Converte mundo (x∈[-45,45], z∈[-104,32]) para pixel do canvas
-      const wx = (x) => ((x + 45) / 90) * W;
-      const wz = (z) => ((32 - z) / 136) * H;
+      // Converte mundo (x∈[-90,90], z∈[-248,32]) para pixel do canvas (trilha ~186u ponte→caverna)
+      const wx = (x) => ((x + 90) / 180) * W;
+      const wz = (z) => ((32 - z) / 280) * H;
 
       // Praça circular orgânica de pedra/terra ao redor da fonte
-      const plaza = ctx.createRadialGradient(wx(0), wz(0), 22, wx(0), wz(0), 108);
+      const plaza = ctx.createRadialGradient(wx(0), wz(0), 14, wx(0), wz(0), 62);
       plaza.addColorStop(0.0, '#dec498');
       plaza.addColorStop(0.65, '#cfa97a');
       plaza.addColorStop(0.86, 'rgba(182, 146, 98, 0.52)');
       plaza.addColorStop(1.0, 'rgba(182, 146, 98, 0)');
       ctx.fillStyle = plaza;
-      ctx.beginPath(); ctx.arc(wx(0), wz(0), 108, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(wx(0), wz(0), 62, 0, Math.PI * 2); ctx.fill();
 
-      // Estrada curva contínua da Padaria até a Entrada da Caverna com bordas suaves
-      const drawRoadPath = () => {
-        ctx.beginPath();
-        ctx.moveTo(wx(0), wz(11));
-        ctx.bezierCurveTo(wx(0), wz(-10), wx(0), wz(-20), wx(0), wz(-29));
-        ctx.bezierCurveTo(wx(-2), wz(-44), wx(5), wz(-58), wx(-2), wz(-74));
-        ctx.quadraticCurveTo(wx(-1), wz(-82), wx(0), wz(-91));
+      // Trilha principal (~186u) + 5 bifurcações fixas da floresta aberta (GRAYBOX)
+      const strokeTrail = (points, outerW, midW, innerW) => {
+        const trace = () => {
+          ctx.beginPath();
+          points.forEach(([px, pz], idx) => {
+            if (idx === 0) ctx.moveTo(wx(px), wz(pz));
+            else ctx.lineTo(wx(px), wz(pz));
+          });
+        };
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(138, 108, 70, 0.34)'; ctx.lineWidth = outerW; trace(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(196, 160, 112, 0.72)'; ctx.lineWidth = midW; trace(); ctx.stroke();
+        ctx.strokeStyle = '#d6ba8e'; ctx.lineWidth = innerW; trace(); ctx.stroke();
       };
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(138, 108, 70, 0.34)';
-      ctx.lineWidth = 78;
-      drawRoadPath();
-      ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(196, 160, 112, 0.72)';
-      ctx.lineWidth = 60;
-      drawRoadPath();
-      ctx.stroke();
+      // Estrada da vila (praça → portal → ponte) e trilha principal (~186u)
+      strokeTrail([[0, 12], [0, -21], [0, -35.5], [0, -56], [-6, -86], [4, -124], [-5, -162], [0, -196], [0, -221.5]], 46, 36, 26);
+      // 5 bifurcações fixas:
+      strokeTrail([[0, -60], [28, -82], [-2, -106]], 32, 24, 17);       // 1. Norte/NE (loop que reencontra)
+      strokeTrail([[-5, -86], [-34, -92]], 28, 21, 15);                // 2. Noroeste (desvio curto com baú)
+      strokeTrail([[3, -122], [34, -148], [-2, -172]], 32, 24, 17);    // 3. Sudeste (loop que reencontra)
+      strokeTrail([[-2, -148], [-36, -156]], 28, 21, 15);              // 4. Sudoeste (acampamento monstros)
+      strokeTrail([[-2, -186], [28, -194]], 28, 21, 15);               // 5. Sul (desvio curto com baú)
 
-      ctx.strokeStyle = '#d6ba8e';
-      ctx.lineWidth = 46;
-      drawRoadPath();
-      ctx.stroke();
-
-      // Pedrinhas sutis e pinceladas quentes na estrada/praça para leitura estilizada
+      // Pedrinhas sutis e pinceladas quentes na praça para leitura estilizada
       let seed = 9941;
       const rand = () => {
         seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -2737,12 +2738,12 @@
       };
       for (let i = 0; i < 85; i++) {
         const ang = rand() * Math.PI * 2;
-        const rr = 14 + rand() * 78;
+        const rr = 8 + rand() * 44;
         const px = wx(0) + Math.cos(ang) * rr;
-        const py = wz(0) + Math.sin(ang) * rr * 0.78;
+        const py = wz(0) + Math.sin(ang) * rr * 0.85;
         ctx.fillStyle = i % 2 === 0 ? 'rgba(164, 134, 96, 0.32)' : 'rgba(238, 220, 186, 0.34)';
         ctx.beginPath();
-        ctx.ellipse(px, py, 4 + rand() * 7, 3 + rand() * 4, rand() * Math.PI, 0, Math.PI * 2);
+        ctx.ellipse(px, py, 2.5 + rand() * 4, 2 + rand() * 2.5, rand() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -2785,11 +2786,11 @@
     };
 
     const overworldGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(90, 136, 1, 1),
+      new THREE.PlaneGeometry(180, 280, 1, 1),
       new THREE.MeshToonMaterial({ map: createOverworldTerrainTexture(), gradientMap: toonGradient })
     );
     overworldGround.rotation.x = -Math.PI / 2;
-    overworldGround.position.set(0, 0, -36);
+    overworldGround.position.set(0, 0, -108);
     overworldGround.receiveShadow = true;
     villageGroup.add(overworldGround);
 
@@ -2928,15 +2929,100 @@
       { x: 12.5, z: -8.5, r: 2.3 },    // Barraca / Mercado (canto sudeste)
       { x: -16, z: -42, r: 3.1 },      // Moinho
       { x: 18, z: -46, r: 3.1 },       // Casa do Vale
-      { x: -7.2, z: -91.5, r: 3.1 },  // Rochas junto ao portal
-      { x: 7.2, z: -91.5, r: 3.1 },
-      { x: -4.6, z: -88.2, r: 0.85 }, // Cristais laterais
-      { x: 4.6, z: -88.2, r: 0.85 },
-      { x: -4.3, z: -90.5, r: 0.85 }, // Pés do arco, passagem central livre
-      { x: 4.3, z: -90.5, r: 0.85 },
+      { x: -7.2, z: -222.5, r: 3.1 },  // Rochas junto à boca da caverna
+      { x: 7.2, z: -222.5, r: 3.1 },
+      { x: -4.6, z: -219.2, r: 0.85 }, // Cristais laterais
+      { x: 4.6, z: -219.2, r: 0.85 },
+      { x: -4.3, z: -221.5, r: 0.85 }, // Pés do arco da caverna, passagem central livre
+      { x: 4.3, z: -221.5, r: 0.85 },
       { x: -4.0, z: -21.0, r: 1.55 }, // GRAYBOX: torre oeste do portal da vila
       { x: 4.0, z: -21.0, r: 1.55 }   // GRAYBOX: torre leste do portal da vila
     );
+
+    // GRAYBOX: floresta aberta (~186u ponte→caverna) — placas nas 5 bifurcações, baús, marcador de monstro e moitas-guia esparsas
+    const buildForestGraybox = (parent) => {
+      const g = new THREE.Group();
+      const postMat = mat(0x7c5330);
+      const boardMat = mat(0xc79a63);
+      const goldMat = mat(0xf5b700);
+      const redMat = mat(0xd93c4a);
+      const hedgeMat = mat(0x3f7b3b);
+
+      const addSign = (x, z, rotY) => {
+        const sg = new THREE.Group();
+        sg.position.set(x, 0, z);
+        sg.rotation.y = rotY;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.2, 6), postMat);
+        post.position.y = 1.1;
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.18), boardMat);
+        board.position.set(0.35, 1.85, 0);
+        sg.add(post, board);
+        g.add(sg);
+      };
+
+      const addChest = (x, z, rotY = 0) => {
+        const cg = new THREE.Group();
+        cg.position.set(x, 0, z);
+        cg.rotation.y = rotY;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.0), postMat);
+        base.position.y = 0.45;
+        const band = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.22, 1.06), goldMat);
+        band.position.y = 0.85;
+        cg.add(base, band);
+        g.add(cg);
+      };
+
+      const addMonsterCamp = (x, z) => {
+        const tot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 2.8, 6), postMat);
+        tot.position.set(x, 1.4, z);
+        const banner = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.2, 5), redMat);
+        banner.position.set(x, 2.9, z);
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(2.6, 3.2, 16),
+          new THREE.MeshBasicMaterial({ color: 0xe05252, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, 0.05, z);
+        g.add(tot, banner, ring);
+      };
+
+      // 5 placas nas bifurcações fixas
+      addSign(3.8, -59.5, -0.5);     // Bifurcação 1 (NE loop)
+      addSign(-9.0, -84.5, 2.8);     // Bifurcação 2 (NO baú)
+      addSign(7.0, -121.0, -0.6);    // Bifurcação 3 (SE loop)
+      addSign(-6.2, -147.0, 2.9);    // Bifurcação 4 (SO monstros)
+      addSign(2.5, -184.5, -0.35);   // Bifurcação 5 (S baú)
+
+      // 2 baús graybox nos desvios curtos (NO e Sul) + 1 marcador de monstros (SO)
+      addChest(-34, -92, 0.5);
+      addChest(28, -194, -0.6);
+      addMonsterCamp(-36, -156);
+
+      // Blocos esparsos de cerca-viva/moitas guiando as campinas (InstancedMesh, 1 draw call)
+      const hedgeSpots = [
+        [-14, -52, 6.5, 2.2, 2.2, 0.15], [14, -52, 6.0, 2.2, 2.2, -0.1],
+        [15, -72, 7.5, 2.0, 2.4, -0.5],  [-20, -78, 8.0, 2.2, 2.4, 0.25],
+        [-22, -104, 7.5, 2.2, 2.4, -0.2], [18, -100, 7.0, 2.0, 2.4, 0.45],
+        [-18, -134, 8.0, 2.2, 2.4, 0.1],  [22, -136, 7.5, 2.2, 2.4, -0.45],
+        [20, -162, 7.5, 2.2, 2.4, 0.55],  [-22, -172, 8.0, 2.2, 2.4, -0.2],
+        [-16, -198, 7.0, 2.2, 2.2, 0.2],  [16, -206, 7.0, 2.2, 2.2, -0.25]
+      ];
+      const hGeo = new THREE.BoxGeometry(1, 1, 1);
+      const hInst = new THREE.InstancedMesh(hGeo, hedgeMat, hedgeSpots.length);
+      const d = new THREE.Object3D();
+      hedgeSpots.forEach(([x, z, sx, sy, sz, ry], idx) => {
+        d.position.set(x, sy * 0.5, z);
+        d.rotation.set(0, ry, 0);
+        d.scale.set(sx, sy, sz);
+        d.updateMatrix();
+        hInst.setMatrixAt(idx, d.matrix);
+      });
+      hInst.instanceMatrix.needsUpdate = true;
+      g.add(hInst);
+
+      parent.add(g);
+    };
+    buildForestGraybox(villageGroup);
 
     // GRAYBOX: muro completo da vila com 4 torres de canto e 1 portal alinhado com a rua e ponte (substituir na modelagem final)
     const buildVillageWallGraybox = (parent) => {
@@ -3144,12 +3230,12 @@
         if (millObj) dynamicProps.blades = millObj.getObjectByName('Blades') || null;
         placeEnv(templates, 'casa', villageGroup, 18, -46, -Math.PI * 0.55, 0.96, { tintHex: 0xffe8cc });
 
-        // === ENTRADA DA CAVERNA (ÚNICO teletransporte do Overworld!) ===
-        placeEnv(templates, 'portal', villageGroup, 0, -90.5, 0, 1.18);
-        placeEnv(templates, 'rocha', villageGroup, -7.2, -91.5, 0.4, 2.2, { tintHex: 0x5c6485 });
-        placeEnv(templates, 'rocha', villageGroup,  7.2, -91.5, 2.1, 2.2, { tintHex: 0x5c6485 });
-        placeEnv(templates, 'cristal', villageGroup, -4.6, -88.2, 0.6, 0.85);
-        placeEnv(templates, 'cristal', villageGroup,  4.6, -88.2, -0.5, 0.85);
+        // === ENTRADA DA CAVERNA (ÚNICO teletransporte do Overworld, saída da floresta ~186u!) ===
+        placeEnv(templates, 'portal', villageGroup, 0, -221.5, 0, 1.18);
+        placeEnv(templates, 'rocha', villageGroup, -7.2, -222.5, 0.4, 2.2, { tintHex: 0x5c6485 });
+        placeEnv(templates, 'rocha', villageGroup,  7.2, -222.5, 2.1, 2.2, { tintHex: 0x5c6485 });
+        placeEnv(templates, 'cristal', villageGroup, -4.6, -219.2, 0.6, 0.85);
+        placeEnv(templates, 'cristal', villageGroup,  4.6, -219.2, -0.5, 0.85);
 
         // === DUNGEON DE GELO (Câmara de Entrada + Corredor Curvo + Arena do Chefe) ===
         placeEnv(templates, 'portal', bossGroup, 0, -43.2, 0, 0.92);
@@ -3437,13 +3523,29 @@
           { x:  19.0, z: -66.5, scale: 0.44, rotY: 2.1, tint: 0xcbe8d4 }
         ];
 
+        // Floresta expandida: 32 árvores adicionais em posições fixas ao redor das campinas (instancing leve)
+        const forestRingSpots = [
+          [-26, -46], [28, -46], [-34, -64], [38, -68], [-44, -84], [46, -86],
+          [-48, -108], [44, -108], [-38, -124], [46, -128], [-48, -148], [48, -148],
+          [-46, -172], [44, -172], [-34, -190], [42, -194], [-22, -206], [24, -208],
+          [-18, -68], [14, -82], [-22, -118], [18, -138], [-18, -162], [18, -178],
+          [-54, -60], [54, -62], [-56, -126], [56, -126], [-54, -182], [54, -184],
+          [-18, -222], [18, -222]
+        ];
+        forestRingSpots.forEach(([fx, fz], i) => {
+          const item = { x: fx, z: fz, scale: i % 3 === 2 ? 0.44 : 1.08 + (i % 3) * 0.14, rotY: i * 1.17 };
+          if (i % 3 === 0) frondosaList.push(item);
+          else if (i % 3 === 1) pinheiroList.push(item);
+          else torcidaList.push(item);
+        });
+
         createInstancedNature(templates.frondosa, villageGroup, frondosaList, { outlineSolid: true, outlineWidth: 0.036 });
         createInstancedNature(templates.pinheiro, villageGroup, pinheiroList, { outlineSolid: true, outlineWidth: 0.034 });
-        createInstancedNature(templates.torcida,  villageGroup, torcidaList,  { outlineSolid: true, outlineWidth: 0.032 });
+        createInstancedNature(templates.torcida,  villageGroup, torcidaList,  { castShadow: false, outlineSolid: true, outlineWidth: 0.032 });
 
         // Colisão justa apenas nos troncos dentro da área caminhável
         for (const t of [...frondosaList, ...pinheiroList, ...torcidaList]) {
-          if (Math.hypot(t.x, t.z) <= 22.0 || (t.z < -34 && t.z > -88 && Math.abs(t.x) <= 28.0)) {
+          if (Math.hypot(t.x, t.z) <= 20.5 || (t.z < -34 && t.z > -220 && Math.abs(t.x) <= 60.0)) {
             overworldColliders.push({ x: t.x, z: t.z, r: 0.68 });
           }
         }
@@ -3516,10 +3618,10 @@
 
         // === 5. GRAMA INSTANCIADA COM VENTO E FADE POR DISTÂNCIA (SEM colisão) ===
         const gramaList = [];
-        for (let i = 0; i < 420; i++) {
-          const inVillage = i < 230;
-          const x = inVillage ? (rand() * 2 - 1) * 21.0 : (rand() * 2 - 1) * 26.5;
-          const z = inVillage ? (rand() * 2 - 1) * 20.5 : -35.5 - rand() * 50;
+        for (let i = 0; i < 450; i++) {
+          const inVillage = i < 160;
+          const x = inVillage ? (rand() * 2 - 1) * 19.8 : (rand() * 2 - 1) * 56.0;
+          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36.5 - rand() * 180.0;
           if (isBlockedSpot(x, z, -0.25)) continue;
           gramaList.push({ x, z, y: 0, scale: 0.36 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
         }
@@ -3566,10 +3668,10 @@
 
     // ÚNICO teletransporte entre mapas: entrada/saída da Caverna (Dungeon de Gelo)
     portals.overworld.push(
-      addPortalVisual(villageGroup, 0, -89.2, 0xe879f9, 'Caverna de Gelo (Dungeon)', 'boss', 0, -39, 0)
+      addPortalVisual(villageGroup, 0, -219.5, 0xe879f9, 'Caverna de Gelo (Dungeon)', 'boss', 0, -39, 0)
     );
     portals.boss.push(
-      addPortalVisual(bossGroup, 0, -42.4, 0x34d399, 'Voltar ao Vale', 'overworld', 0, -82, 0)
+      addPortalVisual(bossGroup, 0, -42.4, 0x34d399, 'Voltar à Floresta', 'overworld', 0, -212, 0)
     );
 
     // =========================================================================
@@ -3721,17 +3823,18 @@
       return enemy;
     };
 
-    // Inimigos do Vale contínuo (Slimes → Goblins → Demônios até a Caverna)
-    createEnemy('slime', 'overworld', -6, -42);
-    createEnemy('slime', 'overworld', 5, -44);
-    createEnemy('slime', 'overworld', -2, -48);
-    createEnemy('slime', 'overworld', 6, -51);
-    createEnemy('goblin', 'overworld', -7, -58);
-    createEnemy('goblin', 'overworld', 5, -62);
-    createEnemy('goblin', 'overworld', 8, -66);
-    createEnemy('demon', 'overworld', -5, -74);
-    createEnemy('demon', 'overworld', 6, -77);
-    createEnemy('demon', 'overworld', 0, -82);
+    // Inimigos espalhados pelas campinas da floresta aberta (~186u) e pelo desvio Sudoeste
+    createEnemy('slime', 'overworld', -6, -46);
+    createEnemy('slime', 'overworld', 6, -50);
+    createEnemy('slime', 'overworld', 18, -76);
+    createEnemy('slime', 'overworld', -20, -90);
+    createEnemy('goblin', 'overworld', -6, -110);
+    createEnemy('goblin', 'overworld', 26, -142);
+    createEnemy('goblin', 'overworld', -32, -154);
+    createEnemy('goblin', 'overworld', -38, -158);
+    createEnemy('demon', 'overworld', -8, -172);
+    createEnemy('demon', 'overworld', 12, -196);
+    createEnemy('demon', 'overworld', 0, -208);
 
     // Guardas da Dungeon de Gelo (no corredor curvo) + Chefe Troll na Arena
     createEnemy('goblin', 'boss', dungeonCenterX(-24), -24);
@@ -3974,7 +4077,7 @@
       } else {
         const valleyBlend = Math.max(0, Math.min(1, (-22 - pz) / 16));
         target = blendPreset(ATMOSPHERE_PRESETS.village, ATMOSPHERE_PRESETS.valley, valleyBlend);
-        const caveBlend = Math.max(0, Math.min(1, (-68 - pz) / 20));
+        const caveBlend = Math.max(0, Math.min(1, (-185 - pz) / 33));
         if (caveBlend > 0.001) {
           mixPresetIntoScratch(ATMOSPHERE_PRESETS.caveApproach, caveBlend);
           target.fogDensity += (ATMOSPHERE_PRESETS.caveApproach.fogDensity - target.fogDensity) * caveBlend;
@@ -4760,6 +4863,12 @@
       // Uniforms da grama (vento na GPU + fade por distância)
       natureShaderUniforms.uTime.value = now;
       natureShaderUniforms.uCameraPos.value.copy(camera.position);
+      // Céu e mapa de sombras acompanham o jogador ao longo da floresta de 186u
+      skyDome.position.set(player.position.x, 0, player.position.z);
+      if (state.zone === 'overworld') {
+        sunLight.position.set(player.position.x + 18, 30, player.position.z + 14);
+        sunLight.target.position.set(player.position.x, 0, player.position.z);
+      }
       // Atmosfera contínua (neblina, céu e luzes) quando o jogador está explorando
       if (state.mode === 'playing') updateAtmosphere(dt, false);
 
