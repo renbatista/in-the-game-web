@@ -13,10 +13,15 @@ Guia operacional compartilhado para manter **Jorge**, **Antigravity** e **Codex*
 | Papel | Responsabilidade principal |
 | :--- | :--- |
 | **Jorge (Planejador)** | Quebrar objetivos em tarefas curtas e claras, revisar prioridades e definir escopo antes de executar. |
-| **Antigravity (Execução Visual & Cena)** | Direção de arte, texturas estilizadas, shaders (água, cel-shading, céu/neblina), cenário de fundo/horizonte, cena de abertura/câmera e testes visuais no navegador. |
+| **Antigravity (Execução Visual & Cena)** | Direção de arte, texturas estilizadas, shaders (cel-shading, céu/neblina), cena de abertura/câmera e testes visuais no navegador. Cenários/mapas NÃO são mais dele (ver regra abaixo). |
 | **Codex (Execução de Código & Sistemas)** | Refatoração/modularização de `index.html`, sistemas de gameplay, UI/HUD, otimização mobile, correções estruturais e revisão técnica. |
 
-### Regras para evitar conflito
+### Regra de cenários (Renan, 28/12/2026)
+- **Todos os cenários/mapas são feitos pelo Jorge direto em Three.js puro**, num espaço separado para o Renan andar e analisar antes; só depois de aprovado o mapa substitui o do jogo e se trata dos assets finais. Motivo: economizar a cota do Antigravity.
+- Vale **só para mapas/cenários** — personagens continuam no fluxo atual (Tripo/TRELLIS/GLB).
+- Em 28/12/2026 o mapa anterior foi apagado por completo (sem aproveitar nada) e substituído pelo mapa novo do Jorge: vila murada com portal, ponte, floresta de ~186u com 5 bifurcações, caverna-labirinto e arena do Troll, tudo procedural instanciado em `index.html`.
+
+## Regras para evitar conflito
 1. **Um arquivo por vez:** não editar `index.html` simultaneamente em dois agentes. Antes de iniciar uma tarefa, verificar `git status` e confirmar o último commit.
 2. **Commits pequenos e push imediato:** use mensagens descritivas (`feat:`, `fix:`, `style:`, `refactor:`, `docs:`) e **sempre dê `git push origin main`** ao final de cada commit — o **Jorge** acompanha o projeto pelo GitHub e não tem acesso às pastas locais.
 3. **Priorizar modularização gradual:** conforme o código crescer, extrair responsabilidades para `js/` (ES modules) para permitir trabalho em paralelo (ex.: `js/shaders/water.js`, `js/world/horizon.js`, `js/camera/intro.js`).

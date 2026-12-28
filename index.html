@@ -1608,45 +1608,12 @@
     };
 
     // Textura anime de água com ondas/espuma branca estilizada.
-    const createAnimeWaterTexture = () => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#29b6f6';
-      ctx.fillRect(0, 0, 256, 256);
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 6;
-      for (let y = 18; y < 256; y += 36) {
-        ctx.beginPath();
-        for (let x = 0; x <= 256; x += 16) {
-          const wy = y + Math.sin((x / 256) * Math.PI * 4 + y * 0.1) * 7;
-          if (x === 0) ctx.moveTo(x, wy);
-          else ctx.lineTo(x, wy);
-        }
-        ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(180, 245, 255, 0.45)';
-      for (let i = 0; i < 20; i++) {
-        ctx.beginPath();
-        ctx.ellipse((i * 53) % 256, (i * 97) % 256, 14, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    };
-    const waterTex = createAnimeWaterTexture();
-
     // =========================================================================
     // 3. THREE.JS — RENDERER, CÉU ANIME GRADIENTE, NUVENS E ILUMINAÇÃO
     // =========================================================================
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1724,7 +1691,7 @@
     scene.add(moonMesh);
 
     const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.45);
-    sunLight.position.set(28, 16, 18);
+    sunLight.position.set(30, 15, 14);
     sunLight.castShadow = true;
     sunLight.shadow.bias = -0.0005;
     sunLight.shadow.mapSize.set(1024, 1024);
@@ -1773,80 +1740,6 @@
       return m;
     };
 
-    const addHouse = (parent, x, z, rotY, wallColor, roofColor, w = 5.4, h = 3.8, d = 4.6) => {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      g.rotation.y = rotY;
-      addBox(g, w, h, d, 0, h / 2, 0, wallColor, true);
-      // Vigas toon de madeira nos cantos
-      const trimColor = 0x5c3a24;
-      addBox(g, 0.25, h + 0.05, 0.25, -w / 2, h / 2, d / 2, trimColor);
-      addBox(g, 0.25, h + 0.05, 0.25, w / 2, h / 2, d / 2, trimColor);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.80, 2.7, 4), mat(roofColor));
-      roof.position.set(0, h + 1.25, 0);
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      addOutline(roof, 1.04);
-      g.add(roof);
-      addBox(g, 1.15, 2.15, 0.14, 0, 1.08, d / 2 + 0.02, 0x6b4226);
-      const wMat = new THREE.MeshBasicMaterial({ color: 0xfff3a8 });
-      const winL = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.14), wMat);
-      winL.position.set(-w * 0.28, 2.25, d / 2 + 0.02);
-      const winR = winL.clone();
-      winR.position.x = w * 0.28;
-      g.add(winL, winR);
-      parent.add(g);
-      return g;
-    };
-
-    const addTree = (parent, x, z, scale = 1, blossom = false) => {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      g.scale.setScalar(scale);
-      addCyl(g, 0.24, 0.36, 2.3, 0, 1.15, 0, 0x6c4830, 8, true);
-      const leafColor = blossom ? 0xff9ec7 : 0x4cc459;
-      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.55, 0), mat(leafColor));
-      c1.position.set(0, 3.15, 0);
-      c1.castShadow = true;
-      addOutline(c1, 1.05);
-      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), mat(blossom ? 0xffc2dd : 0x72e069));
-      c2.position.set(0.65, 3.85, 0.25);
-      addOutline(c2, 1.05);
-      g.add(c1, c2);
-      parent.add(g);
-    };
-
-    // Cria tufos de grama anime em 1 único InstancedMesh (ótimo FPS no celular!)
-    const animatedGrass = [];
-    const createGrassField = (parent, count, minR, maxR, color = 0x74d957, excludeFn = null) => {
-      const bladeGeo = new THREE.ConeGeometry(0.11, 0.62, 4);
-      bladeGeo.translate(0, 0.31, 0);
-      const mesh = new THREE.InstancedMesh(bladeGeo, mat(color), count);
-      const dummy = new THREE.Object3D();
-      let placed = 0;
-      let guard = 0;
-      while (placed < count && guard < count * 5) {
-        guard++;
-        const ang = Math.random() * Math.PI * 2;
-        const r = minR + Math.sqrt(Math.random()) * (maxR - minR);
-        const x = Math.cos(ang) * r;
-        const z = Math.sin(ang) * r;
-        if (excludeFn && excludeFn(x, z)) continue;
-        dummy.position.set(x, 0, z);
-        dummy.rotation.set((Math.random() - 0.5) * 0.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.2);
-        const scVal = 0.75 + Math.random() * 0.85;
-        dummy.scale.set(scVal, scVal, scVal);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(placed, dummy.matrix);
-        placed++;
-      }
-      mesh.count = placed;
-      mesh.instanceMatrix.needsUpdate = true;
-      parent.add(mesh);
-      animatedGrass.push({ mesh, basePos: mesh.position.clone() });
-    };
-
-    // Partículas flutuantes no ar (pétalas de cerejeira, folhas claras, faíscas mágicas)
     const createAmbientParticles = (parent, count, radius, height, color, size = 0.26) => {
       const positions = new Float32Array(count * 3);
       for (let i = 0; i < count; i++) {
@@ -1951,37 +1844,6 @@
     // Métricas globais para prova de performance no navegador
     // Debug: ?debug=1 ativa badge FPS/DC/TRIS e tecla T para câmera top-down
     // Texturas albedo CC0 (HoaKit Standard, 512/256px WebP)
-    const worldTexLoader = new THREE.TextureLoader();
-    const loadAlbedoTex = (file, repX = 1, repY = 1) => {
-      const tex = worldTexLoader.load(`./assets/texturas/${file}`);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repX, repY);
-      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      return tex;
-    };
-    // Carrega normal map Sobel seamless em NoColorSpace (mesmo repeat do albedo, mantém MeshToonMaterial)
-    const loadNormalTex = (file, repX = 1, repY = 1) => {
-      const tex = worldTexLoader.load(`./assets/texturas/normais/${file}`);
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repX, repY);
-      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      return tex;
-    };
-    let debugTopDown = false;
-    window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
-    const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
-    const perfReadoutEl = document.getElementById('perf-readout');
-    if (showPerfReadout && perfReadoutEl) perfReadoutEl.style.display = 'block';
-
-    const AXIS_X = new THREE.Vector3(1, 0, 0);
-    const AXIS_Y = new THREE.Vector3(0, 1, 0);
-    const AXIS_Z = new THREE.Vector3(0, 0, 1);
-
-    // Converte material do mannequin para MeshToonMaterial sem destruir a textura original
     const toToonSkinMaterial = (origMat, skinHex) => {
       const opts = { color: skinHex, gradientMap: toonGradient };
       if (origMat && origMat.map) opts.map = origMat.map;
@@ -2452,239 +2314,181 @@
     });
 
     // =========================================================================
-    // 6. OVERWORLD CONTÍNUO (VILA + VALE) E DUNGEON DE GELO (10 ASSETS GLB)
+    // 6. MAPA NOVO (28/12/2026) — cenário refeito do zero em Three.js puro
+    // Regra do Renan: cenários/mapas são feitos direto em Three.js para
+    // analisar antes dos assets finais. Nada do mapa anterior foi aproveitado.
+    // Caminho: vila murada -> portal -> ponte -> floresta -> caverna -> arena.
     // =========================================================================
     const villageNpcs = [];
     const portals = { overworld: [], boss: [] };
     const enemies = [];
     const overworldColliders = []; // { x, z, r }
-    const dynamicProps = { crystal: null, blades: null, millHubPos: new THREE.Vector3(-16, 0, -42) };
+    const dynamicProps = { crystal: null };
     let currentOverworldSubzone = 'village';
+    const mapUniforms = { uTime: { value: 0 } };
 
-    // Mantém compatibilidade com alias antigos de zona
     const normalizeZone = (z) => (z === 'village' || z === 'farm' ? 'overworld' : z);
 
-    // Eixo X do corredor curvo da Dungeon de Gelo (z ∈ [-34, -6])
-    const dungeonCenterX = (z) => Math.sin(((z + 34) / 28) * Math.PI) * 4.2;
-
-    // === FUNÇÕES COMPARTILHADAS DE ALTURA (HEIGHTFIELD + PONTE) ===
-    // Segmentos fixos da trilha principal (~186u) e das 5 bifurcações para a máscara de aplainamento
-    const TRAIL_POLYLINES = [
-      [[0, 12], [0, -21], [0, -35.5], [0, -56], [-6, -86], [4, -124], [-5, -162], [0, -196], [0, -221.5]],
-      [[0, -60], [28, -82], [-2, -106]],
-      [[-5, -86], [-34, -92]],
-      [[3, -122], [34, -148], [-2, -172]],
-      [[-2, -148], [-36, -156]],
-      [[-2, -186], [28, -194]]
+    // --- Layout do mapa novo (coordenadas próprias, desenhadas do zero) ---
+    const VILLAGE = { minX: -25, maxX: 25, minZ: -22, maxZ: 26, portalHalf: 3.0 };
+    const RIVER = { centerZ: -31, halfWidth: 5.0 };
+    const BRIDGE = { halfWidth: 3.0, minZ: -38.5, maxZ: -23.5 };
+    const FOREST = { maxX: 58, minZ: -222, caveMouthZ: -214 };
+    const MAIN_TRAIL = [[0, -38], [-4, -70], [5, -102], [-6, -134], [4, -166], [-3, -196], [0, -218]];
+    const BRANCH_TRAILS = [
+      [[-2, -58], [26, -76], [3, -96]],      // norte: reencontra a trilha
+      [[-4, -86], [-32, -96]],               // noroeste: desvio com baú
+      [[2, -126], [30, -146], [-2, -164]],   // sudeste: reencontra a trilha
+      [[-4, -150], [-32, -160]],             // sudoeste: desvio com baú
+      [[-1, -190], [-28, -202]]              // sul: desvio com baú
     ];
-    const distToSegSq = (px, pz, ax, az, bx, bz) => {
+    const ALL_TRAILS = [MAIN_TRAIL, ...BRANCH_TRAILS];
+
+    // Aleatório determinístico (mesmo mapa em toda visita)
+    let mapSeed = 20261228;
+    const rand = () => { mapSeed = (mapSeed * 1664525 + 1013904223) >>> 0; return mapSeed / 4294967296; };
+    const randRange = (a, b) => a + rand() * (b - a);
+
+    const distToSeg = (px, pz, ax, az, bx, bz) => {
       const abx = bx - ax, abz = bz - az;
       const denom = abx * abx + abz * abz;
       const t = denom > 0 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / denom)) : 0;
-      const dx = px - (ax + abx * t), dz = pz - (az + abz * t);
-      return dx * dx + dz * dz;
+      return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
     };
-    const distToAnyTrail = (x, z) => {
-      let bestSq = Infinity;
-      for (const poly of TRAIL_POLYLINES) {
+    const distToTrails = (x, z) => {
+      let best = Infinity;
+      for (const poly of ALL_TRAILS) {
         for (let i = 0; i < poly.length - 1; i++) {
-          const d = distToSegSq(x, z, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
-          if (d < bestSq) bestSq = d;
+          const d = distToSeg(x, z, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
+          if (d < best) best = d;
         }
       }
-      return Math.sqrt(bestSq);
+      return best;
     };
-    const smoothstep = (e0, e1, v) => {
+    const smooth01 = (e0, e1, v) => {
       const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
     };
 
-    // Altura real do terreno: colinas suaves fora dos caminhos; vila/trilha/ponte/caverna aplainadas
+    // --- Altura do terreno novo: colinas fora dos caminhos, máscara aplana
+    // praça/ruas/trilha/margens. Relevo é geometria, não textura. ---
     const terrainHeightAt = (x, z) => {
-      // Vila murada e margem sul
-      if (z > -22.5 && Math.abs(x) < 23.5) return 0;
-      // Faixa do rio e cabeceiras da ponte
-      const riverMask = smoothstep(0, 7.5, Math.max(0, Math.abs(z + 29) - 6.5));
-      if (riverMask <= 0.001) return 0;
-      // Máscara da vila (suaviza fora do muro)
-      const vilDist = Math.max(0, Math.max(Math.abs(x) - 23.5, z > -22.5 ? 0 : (-22.5 - z)));
-      const vilMask = z > -22.5 ? smoothstep(0, 12, Math.abs(x) - 23.5) : 1;
-      // Máscara da boca da caverna e clareiras de estruturas
-      const caveMask = smoothstep(9, 20, Math.hypot(x, z + 220));
-      const millMask = smoothstep(6, 13, Math.hypot(x + 16, z + 42));
-      const houseMask = smoothstep(5.5, 12, Math.hypot(x - 18, z + 46));
-      // Corredor plano de ~6.5m em torno de todas as trilhas fixas
-      const trailMask = smoothstep(4.2, 11.5, distToAnyTrail(x, z));
-
-      const flatMask = Math.min(riverMask, vilMask, caveMask, millMask, houseMask, trailMask);
-      if (flatMask <= 0.001) return 0;
-
-      // Colinas multi-oitava suaves (máx ~3.8m fora do caminho, mais altas nas bordas laterais)
-      const edgeLift = smoothstep(44, 78, Math.abs(x)) * 2.4 + smoothstep(-206, -242, z) * 2.0;
-      const waves =
-        Math.sin(x * 0.055 + 0.4) * Math.cos(z * 0.048 - 0.3) * 1.45 +
-        Math.sin(x * 0.11 - z * 0.09) * 0.65 +
-        Math.cos(x * 0.032 + z * 0.036) * 0.9;
-      return Math.max(0, (Math.max(0, waves + 0.55) + edgeLift) * flatMask);
+      if (z >= VILLAGE.minZ - 1 && z <= VILLAGE.maxZ + 4 && Math.abs(x) <= VILLAGE.maxX + 3) return 0;
+      const riverMask = smooth01(0, 6, Math.abs(z - RIVER.centerZ) - RIVER.halfWidth);
+      if (riverMask <= 0.001) return -0.55 * (1 - Math.abs(z - RIVER.centerZ) / RIVER.halfWidth);
+      const trailMask = smooth01(3.6, 11, distToTrails(x, z));
+      const caveMask = smooth01(8, 18, Math.hypot(x, z + 218));
+      const mask = Math.min(riverMask, trailMask, caveMask);
+      if (mask <= 0.001) return 0;
+      const edgeLift = smooth01(40, 58, Math.abs(x)) * 3.2;
+      const waves = Math.sin(x * 0.07 + 1.3) * Math.cos(z * 0.05) * 1.25
+        + Math.sin(x * 0.13 - z * 0.08) * 0.55
+        + Math.cos(z * 0.04 + x * 0.03) * 0.8;
+      return Math.max(0, (Math.max(0, waves + 0.4) + edgeLift) * mask);
     };
-
-    // Perfil medido no tabuleiro do GLB, centrado em z = -29.
-    const bridgeGroundHeight = (x, z) => {
-      const d = Math.abs(z + 29);
-      if (d >= 7.5 || Math.abs(x) >= 4.3) return 0;
-      const deckD = Math.min(d, 6.18);
-      let height = 0.82 - 0.012 * deckD * deckD;
-      const smooth = (v) => v * v * (3 - 2 * v);
-      if (d > 6.18) height *= 1 - smooth((d - 6.18) / 1.32);
-      if (Math.abs(x) > 3.1) height *= 1 - smooth((Math.abs(x) - 3.1) / 1.2);
-      return height;
+    // Tabuleiro da ponte nova: arco suave sobre o rio
+    const bridgeHeightAt = (x, z) => {
+      if (z < BRIDGE.minZ || z > BRIDGE.maxZ || Math.abs(x) > BRIDGE.halfWidth + 0.6) return -Infinity;
+      const t = (z - BRIDGE.minZ) / (BRIDGE.maxZ - BRIDGE.minZ);
+      return Math.sin(t * Math.PI) * 1.15 + 0.12;
     };
-
-    // Altura compartilhada para jogador, monstros, NPCs, props e vegetação
     const heightAt = (x, z) => {
       if (state.zone === 'boss') return 0;
-      return Math.max(terrainHeightAt(x, z), bridgeGroundHeight(x, z));
+      return Math.max(terrainHeightAt(x, z), bridgeHeightAt(x, z));
     };
 
-    // Mantém o centro do corpo dentro das margens, dos muros da vila e dos corrimãos, inclusive no ar.
-    const clampOverworldBounds = (x, z, radius, previous) => {
-      let nx = x, nz = Math.max(-221.5 + radius, Math.min(21.1 - radius, z));
-      const halfWidth = 3.07 - radius;
-      // Na margem da floresta, o acesso lateral termina na água e na face externa do corrimão.
-      const outerRail = 3.56 + radius;
-      if (previous && previous.z < -29 && Math.abs(previous.x) >= outerRail && nz < -29) {
-        if (nz >= -35.18 - radius) {
-          nx = Math.sign(previous.x) * Math.max(outerRail, Math.abs(nx));
+    // --- Colisão do cenário novo ---
+    const clampOverworldPosition = (x, z, radius = 0.55, previous = null) => {
+      let nx = x, nz = z;
+      const prevZ = previous ? previous.z : nz;
+      if (nz > VILLAGE.minZ - radius && prevZ > VILLAGE.minZ - 2) {
+        // Dentro da vila murada: só sai pelo portal sul
+        nx = Math.max(VILLAGE.minX + 0.9 + radius, Math.min(VILLAGE.maxX - 0.9 - radius, nx));
+        nz = Math.min(VILLAGE.maxZ - 0.9 - radius, nz);
+        if (Math.abs(nx) > VILLAGE.portalHalf - radius && nz < VILLAGE.minZ + 0.9 + radius) {
+          nz = VILLAGE.minZ + 0.9 + radius;
         }
-        nz = Math.min(nz, -33.8 - radius);
-        const maxX = nz < -210 ? 10.0 : 62.0 - radius;
-        return { x: Math.max(-maxX, Math.min(maxX, nx)), z: nz };
-      }
-      // Faixa do muro sul da vila (z ≈ -21): saída única pelo vão do portal (|x| <= 3.07 - r)
-      const inPortalLane = Math.abs(nx) <= halfWidth;
-      if (nz >= -22.5 && nz <= -20.0 && !inPortalLane) {
-        if (previous && previous.z > -20.9) nz = -20.2 + radius;
-        else nz = -22.2 - radius;
-      }
-      if (nz >= -35.75 && nz < -22.0) {
-        if (previous && previous.z < -35.75 && Math.abs(previous.x) <= halfWidth + 0.15) {
-          nx = Math.max(-halfWidth, Math.min(halfWidth, nx));
-          return { x: nx, z: nz };
-        } else if (previous && previous.z < -35.75 && Math.abs(nx) > halfWidth) {
-          nz = -35.75 - 0.001;
-        } else if (nz <= -22.25 || inPortalLane) {
-          nx = Math.max(-halfWidth, Math.min(halfWidth, nx));
-          return { x: nx, z: nz };
+      } else if (nz >= BRIDGE.minZ && nz <= VILLAGE.minZ) {
+        // Corredor portal -> ponte -> margem: corrimão e rio seguram
+        if (prevZ < BRIDGE.minZ && Math.abs(previous.x) > BRIDGE.halfWidth) {
+          nz = BRIDGE.minZ - 0.01; // veio da floresta fora da ponte: não entra no rio
+        } else {
+          nx = Math.max(-(BRIDGE.halfWidth - radius), Math.min(BRIDGE.halfWidth - radius, nx));
         }
-      }
-      if (nz < -35.75) {
-        const maxX = nz < -210 ? 10.0 : 62.0 - radius;
-        nx = Math.max(-maxX, Math.min(maxX, nx));
       } else {
-        // Interior da vila murada (x ∈ [-22, 22], z ∈ [-21, 22]) — colisão na face interna do muro
-        const innerX = 21.1 - radius;
-        const innerN = 21.1 - radius;
-        const innerS = -20.1 + radius;
-        nx = Math.max(-innerX, Math.min(innerX, nx));
-        if (nz > innerN) nz = innerN;
-        if (!inPortalLane && nz < innerS) nz = innerS;
+        // Floresta aberta até a boca da caverna
+        nz = Math.max(FOREST.minZ + radius, nz);
+        const maxX = nz < FOREST.caveMouthZ ? 9 : FOREST.maxX - radius;
+        nx = Math.max(-maxX, Math.min(maxX, nx));
+        if (nz > BRIDGE.minZ && Math.abs(nx) > BRIDGE.halfWidth) nz = BRIDGE.minZ;
+      }
+      for (const c of overworldColliders) {
+        const dx = nx - c.x, dz = nz - c.z;
+        const d = Math.hypot(dx, dz), minD = c.r + radius;
+        if (d > 0.001 && d < minD) { nx = c.x + (dx / d) * minD; nz = c.z + (dz / d) * minD; }
       }
       return { x: nx, z: nz };
     };
 
-    // Clamping de colisão do Overworld contínuo (Vila ↔ Ponte ↔ Vale ↔ Caverna)
-    const clampOverworldPosition = (x, z, radius = 0.55, previous = null) => {
-      let { x: nx, z: nz } = clampOverworldBounds(x, z, radius, previous);
-
-      // Colisores circulares de casas, fonte, moinho, barraca e rochas
-      for (const c of overworldColliders) {
-        const dx = nx - c.x;
-        const dz = nz - c.z;
-        const d = Math.hypot(dx, dz);
-        const minD = c.r + radius;
-        if (d > 0.001 && d < minD) {
-          nx = c.x + (dx / d) * minD;
-          nz = c.z + (dz / d) * minD;
-        }
-      }
-      return clampOverworldBounds(nx, nz, radius, previous);
-    };
-
-    // GRAYBOX: união exata das salas e corredores da caverna fechada + arena circular do Troll
-    // Cada lado indica se há parede (true) ou junção aberta (false) — zero parede invisível nas quinas!
-    const DUNGEON_RECTS = [
-      { minX: -5.8, maxX:  5.8, minZ: -43.8, maxZ: -33.2, wL: true,  wR: true,  wB: true,  wF: false }, // Câmara de Entrada
-      { minX: -3.8, maxX:  3.8, minZ: -35.0, maxZ: -20.8, wL: true,  wR: true,  wB: false, wF: false }, // Corredor 1 (Norte)
-      { minX: -4.2, maxX: 13.8, minZ: -21.7, maxZ: -15.2, wL: false, wR: true,  wB: false, wF: false }, // Curva Leste
-      { minX: -13.8, maxX: -3.4, minZ: -21.7, maxZ: -15.2, wL: true,  wR: false, wB: true,  wF: true  }, // Nicho Oeste (cristal)
-      { minX:  6.3, maxX: 13.8, minZ: -16.2, maxZ:  -1.2, wL: true,  wR: true,  wB: false, wF: false }, // Corredor 2 (Norte)
-      { minX: -3.9, maxX: 13.8, minZ:  -1.6, maxZ:   5.5, wL: true,  wR: true,  wB: false, wF: false }, // Curva Oeste de volta ao eixo
-      { minX: -3.9, maxX:  4.1, minZ:   4.2, maxZ:  13.2, wL: true,  wR: true,  wB: false, wF: false }  // Entrada da Arena
+    // Caverna nova (zona boss): salas e corredores em união de retângulos
+    const CAVE_RECTS = [
+      { minX: -6, maxX: 6, minZ: -44, maxZ: -34 },     // câmara de entrada
+      { minX: -3.6, maxX: 3.6, minZ: -36, maxZ: -22 }, // corredor norte
+      { minX: -3.6, maxX: 14, minZ: -24, maxZ: -17 },  // curva leste
+      { minX: -14, maxX: -3, minZ: -24, maxZ: -17 },   // nicho oeste (cristais)
+      { minX: 7, maxX: 14, minZ: -19, maxZ: -4 },      // corredor leste
+      { minX: -4, maxX: 14, minZ: -6, maxZ: 1 },       // curva de volta ao eixo
+      { minX: -4, maxX: 4, minZ: -1, maxZ: 12 }        // entrada da arena
     ];
-    const ARENA_CENTER = { x: 0, z: 24 };
-    const ARENA_RADIUS = 14.3;
-
-    // Clamping de colisão da Caverna fechada (projeção exata na união de salas com paredes marcadas)
+    const ARENA = { x: 0, z: 26, r: 15 };
     const clampDungeonPosition = (x, z, radius = 0.55) => {
-      let bestX = x, bestZ = z, bestDist = Infinity;
-      for (const r of DUNGEON_RECTS) {
-        const loX = r.minX + (r.wL ? radius : 0);
-        const hiX = r.maxX - (r.wR ? radius : 0);
-        const loZ = r.minZ + (r.wB ? radius : 0);
-        const hiZ = r.maxZ - (r.wF ? radius : 0);
-        const cx = Math.max(loX, Math.min(hiX, x));
-        const cz = Math.max(loZ, Math.min(hiZ, z));
+      let bestX = x, bestZ = z, bestD = Infinity;
+      for (const r of CAVE_RECTS) {
+        const cx = Math.max(r.minX + radius, Math.min(r.maxX - radius, x));
+        const cz = Math.max(r.minZ + radius, Math.min(r.maxZ - radius, z));
         const d = Math.hypot(x - cx, z - cz);
         if (d < 0.0001) return { x, z };
-        if (d < bestDist) { bestDist = d; bestX = cx; bestZ = cz; }
+        if (d < bestD) { bestD = d; bestX = cx; bestZ = cz; }
       }
-      // Arena circular do Troll em (0, 24)
-      const adx = x - ARENA_CENTER.x;
-      const adz = z - ARENA_CENTER.z;
-      const ar = Math.hypot(adx, adz);
-      const maxR = ARENA_RADIUS - radius;
-      if (ar <= maxR) return { x, z };
-      const acx = ARENA_CENTER.x + (adx / ar) * maxR;
-      const acz = ARENA_CENTER.z + (adz / ar) * maxR;
-      const ad = Math.hypot(x - acx, z - acz);
-      if (ad < bestDist) { bestX = acx; bestZ = acz; }
+      const dx = x - ARENA.x, dz = z - ARENA.z;
+      const d = Math.hypot(dx, dz), maxR = ARENA.r - radius;
+      if (d <= maxR) return { x, z };
+      const cx = ARENA.x + (dx / d) * maxR, cz = ARENA.z + (dz / d) * maxR;
+      if (Math.hypot(x - cx, z - cz) < bestD) { bestX = cx; bestZ = cz; }
       return { x: bestX, z: bestZ };
     };
 
     const bridgeRailBoxes = [
-      new THREE.Box3(new THREE.Vector3(-3.56, 0, -35.18), new THREE.Vector3(-3.07, 2.03, -22.82)),
-      new THREE.Box3(new THREE.Vector3(3.07, 0, -35.18), new THREE.Vector3(3.56, 2.03, -22.82))
+      new THREE.Box3(new THREE.Vector3(-3.4, 0, BRIDGE.minZ), new THREE.Vector3(-2.95, 2.2, BRIDGE.maxZ)),
+      new THREE.Box3(new THREE.Vector3(2.95, 0, BRIDGE.minZ), new THREE.Vector3(3.4, 2.2, BRIDGE.maxZ))
     ];
-    const cameraRailRay = new THREE.Ray();
-    const cameraRailHit = new THREE.Vector3();
-    const cameraRailDirection = new THREE.Vector3();
-    // Aproxima os obstáculos por cilindros e os corrimãos por caixas.
+    const camRay = new THREE.Ray();
+    const camHit = new THREE.Vector3();
+    const camDir = new THREE.Vector3();
     const constrainGameplayCamera = (target, cameraPosition) => {
       if (state.zone === 'boss') {
-        const pos = clampDungeonPosition(cameraPosition.x, cameraPosition.z, 0.25);
-        cameraPosition.x = pos.x;
-        cameraPosition.z = pos.z;
+        const p = clampDungeonPosition(cameraPosition.x, cameraPosition.z, 0.25);
+        cameraPosition.x = p.x; cameraPosition.z = p.z;
         return;
       }
-      const dx = cameraPosition.x - target.x;
-      const dz = cameraPosition.z - target.z;
+      const dx = cameraPosition.x - target.x, dz = cameraPosition.z - target.z;
       const a = dx * dx + dz * dz;
       if (a < 0.0001) return;
       let limit = 1;
-      cameraRailDirection.subVectors(cameraPosition, target);
-      const cameraDistance = cameraRailDirection.length();
-      cameraRailRay.set(target, cameraRailDirection.normalize());
+      camDir.subVectors(cameraPosition, target);
+      const dist = camDir.length();
+      camRay.set(target, camDir.normalize());
       for (const box of bridgeRailBoxes) {
-        if (cameraRailRay.intersectBox(box, cameraRailHit)) {
-          limit = Math.min(limit, Math.max(0.05, target.distanceTo(cameraRailHit) / cameraDistance - 0.025));
+        if (camRay.intersectBox(box, camHit)) {
+          limit = Math.min(limit, Math.max(0.05, target.distanceTo(camHit) / dist - 0.025));
         }
       }
       for (const c of overworldColliders) {
         const ox = target.x - c.x, oz = target.z - c.z;
         const b = 2 * (ox * dx + oz * dz);
-        const d = b * b - 4 * a * (ox * ox + oz * oz - (c.r + 0.25) ** 2);
-        if (d < 0) continue;
-        const t = (-b - Math.sqrt(d)) / (2 * a);
+        const disc = b * b - 4 * a * (ox * ox + oz * oz - (c.r + 0.25) ** 2);
+        if (disc < 0) continue;
+        const t = (-b - Math.sqrt(disc)) / (2 * a);
         if (t > 0 && t < limit && target.y + (cameraPosition.y - target.y) * t < 6) {
           limit = Math.max(0.05, t - 0.02);
         }
@@ -2692,1767 +2496,590 @@
       cameraPosition.lerp(target, 1 - limit);
     };
 
-    // --- TERRENO CONTÍNUO COM TEXTURA DE GRAMA PINTADA E ESTRADA CURVA (VILA + VALE) ---
-    // Gera tile 256x256 sem emenda (wrap toroidal) no mesmo tom verde-oliva dos matinhos Quaternius
-    const createGrassTileCanvas = () => {
-      const S = 256;
-      const tile = document.createElement('canvas');
-      tile.width = S; tile.height = S;
-      const tctx = tile.getContext('2d');
-      tctx.fillStyle = '#4b8a3f';
-      tctx.fillRect(0, 0, S, S);
-
-      let seed = 314159;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-
-      const drawWrapped = (fn) => {
-        for (const dx of [-S, 0, S]) {
-          for (const dy of [-S, 0, S]) {
-            tctx.save();
-            tctx.translate(dx, dy);
-            fn();
-            tctx.restore();
-          }
-        }
-      };
-
-      // Manchas largas e suaves de pincel (quebram repetição de cor)
-      for (let i = 0; i < 90; i++) {
-        const x = rand() * S;
-        const y = rand() * S;
-        const rx = 14 + rand() * 26;
-        const ry = 10 + rand() * 18;
-        const ang = rand() * Math.PI;
-        tctx.fillStyle = i % 2 === 0 ? 'rgba(132, 186, 84, 0.16)' : 'rgba(42, 88, 46, 0.15)';
-        drawWrapped(() => {
-          tctx.beginPath();
-          tctx.ellipse(x, y, rx, ry, ang, 0, Math.PI * 2);
-          tctx.fill();
-        });
-      }
-
-      // Pinceladas curtas estilizadas (textura pintada à mão)
-      tctx.lineCap = 'round';
-      for (let i = 0; i < 240; i++) {
-        const x = rand() * S;
-        const y = rand() * S;
-        const len = 6 + rand() * 12;
-        const ang = -Math.PI * 0.5 + (rand() - 0.5) * 0.85;
-        tctx.strokeStyle = i % 3 === 0
-          ? 'rgba(146, 196, 90, 0.24)'
-          : (i % 3 === 1 ? 'rgba(42, 88, 46, 0.22)' : 'rgba(98, 152, 68, 0.20)');
-        tctx.lineWidth = 2 + rand() * 2.5;
-        drawWrapped(() => {
-          tctx.beginPath();
-          tctx.moveTo(x, y);
-          tctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-          tctx.stroke();
-        });
-      }
-
-      // Pequenos tufos discretos pintados em "V" para integrar os modelos 3D no solo
-      tctx.lineWidth = 1.6;
-      for (let i = 0; i < 55; i++) {
-        const x = rand() * S;
-        const y = rand() * S;
-        const h = 5 + rand() * 4;
-        tctx.strokeStyle = i % 2 === 0 ? 'rgba(38, 76, 40, 0.28)' : 'rgba(156, 204, 96, 0.26)';
-        drawWrapped(() => {
-          tctx.beginPath();
-          tctx.moveTo(x - 2.5, y - h);
-          tctx.lineTo(x, y);
-          tctx.lineTo(x + 2.8, y - h * 0.9);
-          tctx.stroke();
-        });
-      }
-
-      return tile;
-    };
-
-    const createOverworldTerrainTexture = () => {
-      const W = 1024, H = 1024;
-      const cv = document.createElement('canvas');
-      cv.width = W; cv.height = H;
-      const ctx = cv.getContext('2d');
-
-      // Base repetida sem emenda no estilo pintado
-      const grassTile = createGrassTileCanvas();
-      const pattern = ctx.createPattern(grassTile, 'repeat');
-      ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, W, H);
-
-      // Modulação suave de macro-região: Vila dourada -> Floresta -> Caverna fria
-      const regionGrad = ctx.createLinearGradient(0, 0, 0, H);
-      regionGrad.addColorStop(0.00, 'rgba(116, 158, 66, 0.16)');
-      regionGrad.addColorStop(0.24, 'rgba(92, 138, 68, 0.06)');
-      regionGrad.addColorStop(0.76, 'rgba(54, 108, 74, 0.22)');
-      regionGrad.addColorStop(0.90, 'rgba(46, 86, 88, 0.44)');
-      regionGrad.addColorStop(1.00, 'rgba(44, 66, 78, 0.64)');
-      ctx.fillStyle = regionGrad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Converte mundo (x∈[-90,90], z∈[-248,32]) para pixel do canvas (trilha ~186u ponte→caverna)
-      const wx = (x) => ((x + 90) / 180) * W;
-      const wz = (z) => ((32 - z) / 280) * H;
-
-      // Praça circular orgânica de pedra/terra ao redor da fonte
-      const plaza = ctx.createRadialGradient(wx(0), wz(0), 14, wx(0), wz(0), 62);
-      plaza.addColorStop(0.0, '#dec498');
-      plaza.addColorStop(0.65, '#cfa97a');
-      plaza.addColorStop(0.86, 'rgba(182, 146, 98, 0.52)');
-      plaza.addColorStop(1.0, 'rgba(182, 146, 98, 0)');
-      ctx.fillStyle = plaza;
-      ctx.beginPath(); ctx.arc(wx(0), wz(0), 62, 0, Math.PI * 2); ctx.fill();
-
-      // Trilha principal (~186u) + 5 bifurcações fixas da floresta aberta (GRAYBOX)
-      const strokeTrail = (points, outerW, midW, innerW) => {
-        const trace = () => {
-          ctx.beginPath();
-          points.forEach(([px, pz], idx) => {
-            if (idx === 0) ctx.moveTo(wx(px), wz(pz));
-            else ctx.lineTo(wx(px), wz(pz));
-          });
-        };
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.strokeStyle = 'rgba(138, 108, 70, 0.34)'; ctx.lineWidth = outerW; trace(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(196, 160, 112, 0.72)'; ctx.lineWidth = midW; trace(); ctx.stroke();
-        ctx.strokeStyle = '#d6ba8e'; ctx.lineWidth = innerW; trace(); ctx.stroke();
-      };
-
-      // Estrada da vila (praça → portal → ponte) e trilha principal (~186u)
-      strokeTrail([[0, 12], [0, -21], [0, -35.5], [0, -56], [-6, -86], [4, -124], [-5, -162], [0, -196], [0, -221.5]], 46, 36, 26);
-      // 5 bifurcações fixas:
-      strokeTrail([[0, -60], [28, -82], [-2, -106]], 32, 24, 17);       // 1. Norte/NE (loop que reencontra)
-      strokeTrail([[-5, -86], [-34, -92]], 28, 21, 15);                // 2. Noroeste (desvio curto com baú)
-      strokeTrail([[3, -122], [34, -148], [-2, -172]], 32, 24, 17);    // 3. Sudeste (loop que reencontra)
-      strokeTrail([[-2, -148], [-36, -156]], 28, 21, 15);              // 4. Sudoeste (acampamento monstros)
-      strokeTrail([[-2, -186], [28, -194]], 28, 21, 15);               // 5. Sul (desvio curto com baú)
-
-      // Pedrinhas sutis e pinceladas quentes na praça para leitura estilizada
-      let seed = 9941;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-      for (let i = 0; i < 85; i++) {
-        const ang = rand() * Math.PI * 2;
-        const rr = 8 + rand() * 44;
-        const px = wx(0) + Math.cos(ang) * rr;
-        const py = wz(0) + Math.sin(ang) * rr * 0.85;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(164, 134, 96, 0.32)' : 'rgba(238, 220, 186, 0.34)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, 2.5 + rand() * 4, 2 + rand() * 2.5, rand() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Margem natural e leito do córrego sob a ponte (z = -29)
-      const bankTop = wz(-23.2);
-      const bankBot = wz(-34.8);
-      const bankGrad = ctx.createLinearGradient(0, bankTop, 0, bankBot);
-      bankGrad.addColorStop(0.00, 'rgba(116, 108, 72, 0)');
-      bankGrad.addColorStop(0.14, 'rgba(122, 108, 74, 0.75)');
-      bankGrad.addColorStop(0.26, '#335c5c');
-      bankGrad.addColorStop(0.74, '#2d5357');
-      bankGrad.addColorStop(0.86, 'rgba(108, 102, 70, 0.75)');
-      bankGrad.addColorStop(1.00, 'rgba(108, 102, 70, 0)');
-      ctx.fillStyle = bankGrad;
-      ctx.fillRect(0, bankTop, W, bankBot - bankTop);
-
-      // Suaviza bordas laterais para fundir perfeitamente na saia externa (#467643)
-      const edgeL = ctx.createLinearGradient(0, 0, 96, 0);
-      edgeL.addColorStop(0, '#467643');
-      edgeL.addColorStop(1, 'rgba(70, 118, 67, 0)');
-      ctx.fillStyle = edgeL;
-      ctx.fillRect(0, 0, 96, H);
-
-      const edgeR = ctx.createLinearGradient(W, 0, W - 96, 0);
-      edgeR.addColorStop(0, '#467643');
-      edgeR.addColorStop(1, 'rgba(70, 118, 67, 0)');
-      ctx.fillStyle = edgeR;
-      ctx.fillRect(W - 96, 0, 96, H);
-
-      const edgeB = ctx.createLinearGradient(0, H, 0, H - 72);
-      edgeB.addColorStop(0, '#467643');
-      edgeB.addColorStop(1, 'rgba(70, 118, 67, 0)');
-      ctx.fillStyle = edgeB;
-      ctx.fillRect(0, H - 72, W, 72);
-
-      const tex = new THREE.CanvasTexture(cv);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      return tex;
-    };
-
-    // Malha heightfield subdividida (96x148) com colinas suaves nas bordas e áreas jogáveis aplainadas
-    const groundGeo = new THREE.PlaneGeometry(180, 280, 96, 148);
-    groundGeo.rotateX(-Math.PI / 2);
-    const gPos = groundGeo.attributes.position;
-    for (let i = 0; i < gPos.count; i++) {
-      const gx = gPos.getX(i);
-      const gz = gPos.getZ(i) - 108;
-      gPos.setY(i, terrainHeightAt(gx, gz));
-    }
-    groundGeo.computeVertexNormals();
-    const overworldGround = new THREE.Mesh(
-      groundGeo,
-      new THREE.MeshToonMaterial({ map: createOverworldTerrainTexture(), gradientMap: toonGradient })
-    );
-    overworldGround.position.set(0, 0, -108);
-    overworldGround.receiveShadow = true;
-    villageGroup.add(overworldGround);
-
-    // GRAYBOX: anel de horizonte + bordas naturais expandidas para a floresta de 186u (sem colisão, poucos draw calls)
-    const buildHorizonRing = (parent) => {
-      const centerZ = -108;
-      const horizonGroup = new THREE.Group();
-      const dummy = new THREE.Object3D();
-      const tint = new THREE.Color();
-      let seed = 88123;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-
-      // 1. Saia externa contínua abaixo de todo o mapa expandido
-      const skirt = new THREE.Mesh(
-        new THREE.CircleGeometry(300, 48),
-        new THREE.MeshToonMaterial({ color: 0x467643, gradientMap: toonGradient, fog: true })
-      );
-      skirt.rotation.x = -Math.PI / 2;
-      skirt.position.set(0, -0.10, centerZ);
-      skirt.receiveShadow = false;
-      horizonGroup.add(skirt);
-
-      // 2. Colinas suaves internas em 1 único InstancedMesh
-      const hillGeo = new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
-      const hillMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const hillCount = 28;
-      const hills = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
-      const hillColors = [0x4d7e4a, 0x578852, 0x46744c];
-      for (let i = 0; i < hillCount; i++) {
-        const ang = (i / hillCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-        const dist = 125 + rand() * 50;
-        const hx = Math.cos(ang) * dist;
-        const hz = centerZ + Math.sin(ang) * (dist * 1.18);
-        const w = 26 + rand() * 24;
-        const h = 8 + rand() * 12;
-        dummy.position.set(hx, -0.5, hz);
-        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-        dummy.scale.set(w, h, w * (0.8 + rand() * 0.4));
+    // --- Fábrica de instâncias: todo o cenário novo em poucas draw calls ---
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+    const buildInstanced = (geometry, items, material, parent, shadows = true) => {
+      if (!items.length) return null;
+      const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+      items.forEach((it, i) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.order = 'YXZ';
+        dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+        dummy.scale.set(it.sx ?? it.s ?? 1, it.sy ?? it.s ?? 1, it.sz ?? it.s ?? 1);
         dummy.updateMatrix();
-        hills.setMatrixAt(i, dummy.matrix);
-        tint.setHex(hillColors[i % hillColors.length]);
-        hills.setColorAt(i, tint);
-      }
-      hills.instanceMatrix.needsUpdate = true;
-      hills.instanceColor.needsUpdate = true;
-      horizonGroup.add(hills);
-
-      // 3. Montanhas distantes low-poly que se fundem na neblina
-      const mtnGeo = new THREE.ConeGeometry(1, 1, 6);
-      mtnGeo.translate(0, 0.5, 0);
-      const mtnMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const mtnCount = 32;
-      const mountains = new THREE.InstancedMesh(mtnGeo, mtnMat, mtnCount);
-      const mtnColors = [0x667f8f, 0x72889b, 0x5b7585];
-      for (let i = 0; i < mtnCount; i++) {
-        const ang = (i / mtnCount) * Math.PI * 2 + (rand() - 0.5) * 0.12;
-        const dist = 180 + rand() * 75;
-        const mx = Math.cos(ang) * dist;
-        const mz = centerZ + Math.sin(ang) * (dist * 1.08);
-        const r = 24 + rand() * 24;
-        const h = 28 + rand() * 28;
-        dummy.position.set(mx, -1.0, mz);
-        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-        dummy.scale.set(r, h, r * (0.85 + rand() * 0.35));
-        dummy.updateMatrix();
-        mountains.setMatrixAt(i, dummy.matrix);
-        tint.setHex(mtnColors[i % mtnColors.length]);
-        mountains.setColorAt(i, tint);
-      }
-      mountains.instanceMatrix.needsUpdate = true;
-      mountains.instanceColor.needsUpdate = true;
-      horizonGroup.add(mountains);
-
-      // 4. Bordas naturais orgânicas (taludes + pedras baixas + pinheiros) cercando a floresta e a caverna
-      const bankGeo = new THREE.DodecahedronGeometry(1, 0);
-      const bankMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const bankPts = [];
-      for (let z = -34; z >= -228; z -= 14) {
-        bankPts.push([-67 - rand() * 8, z, 6 + rand() * 4, 3.2 + rand() * 2.5]);
-        bankPts.push([ 67 + rand() * 8, z, 6 + rand() * 4, 3.2 + rand() * 2.5]);
-      }
-      for (let x = -64; x <= 64; x += 14) {
-        bankPts.push([x, -234 - rand() * 8, 7 + rand() * 4, 4.5 + rand() * 3.5]);
-      }
-      const bankInst = new THREE.InstancedMesh(bankGeo, bankMat, bankPts.length);
-      const bankColors = [0x58646d, 0x4b6a48, 0x626b6e];
-      bankPts.forEach(([bx, bz, bw, bh], i) => {
-        dummy.position.set(bx, bh * 0.35, bz);
-        dummy.rotation.set(rand() * 0.3, rand() * Math.PI * 2, rand() * 0.3);
-        dummy.scale.set(bw, bh, bw * 0.9);
-        dummy.updateMatrix();
-        bankInst.setMatrixAt(i, dummy.matrix);
-        tint.setHex(bankColors[i % bankColors.length]);
-        bankInst.setColorAt(i, tint);
+        mesh.setMatrixAt(i, dummy.matrix);
+        if (it.c !== undefined) mesh.setColorAt(i, tmpColor.setHex(it.c));
       });
-      bankInst.instanceMatrix.needsUpdate = true;
-      bankInst.instanceColor.needsUpdate = true;
-      horizonGroup.add(bankInst);
-
-      // 5. Silhuetas de pinheiros distantes ao redor do mapa jogável
-      const pineGeo = new THREE.ConeGeometry(1.6, 6.2, 5);
-      pineGeo.translate(0, 3.1, 0);
-      const pineMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const pineCount = 96;
-      const pines = new THREE.InstancedMesh(pineGeo, pineMat, pineCount);
-      const pineColors = [0x3e6844, 0x48734b];
-      let placed = 0;
-      let guard = 0;
-      while (placed < pineCount && guard < pineCount * 6) {
-        guard++;
-        const ang = rand() * Math.PI * 2;
-        const dist = 76 + rand() * 68;
-        const px = Math.cos(ang) * dist;
-        const pz = centerZ + Math.sin(ang) * (dist * 1.25);
-        // Mantém toda a área jogável da vila e da floresta livre
-        if (Math.abs(px) < 64 && pz > -226 && pz < 26) continue;
-        const sc = 1.45 + rand() * 1.25;
-        dummy.position.set(px, -0.1, pz);
-        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-        dummy.scale.setScalar(sc);
-        dummy.updateMatrix();
-        pines.setMatrixAt(placed, dummy.matrix);
-        tint.setHex(pineColors[placed % pineColors.length]);
-        pines.setColorAt(placed, tint);
-        placed++;
-      }
-      pines.count = placed;
-      pines.instanceMatrix.needsUpdate = true;
-      pines.instanceColor.needsUpdate = true;
-      horizonGroup.add(pines);
-
-      parent.add(horizonGroup);
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.castShadow = shadows;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      parent.add(mesh);
+      return mesh;
     };
-    buildHorizonRing(villageGroup);
+    const toonMat = () => new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient });
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+    const coneGeo = new THREE.ConeGeometry(0.5, 1, 7);
+    const sphereGeo = new THREE.SphereGeometry(0.5, 10, 8);
+    const blobGeo = new THREE.DodecahedronGeometry(0.5, 0);
+    // Prisma triangular unitário para telhados
+    const prismGeo = (() => {
+      const v = new Float32Array([
+        -0.5,0,-0.5, 0.5,0,-0.5, 0,1,-0.5,  -0.5,0,0.5, 0,1,0.5, 0.5,0,0.5,
+        -0.5,0,-0.5, 0,1,-0.5, 0,1,0.5,  -0.5,0,-0.5, 0,1,0.5, -0.5,0,0.5,
+        0.5,0,-0.5, 0.5,0,0.5, 0,1,0.5,  0.5,0,-0.5, 0,1,0.5, 0,1,-0.5,
+        -0.5,0,-0.5, -0.5,0,0.5, 0.5,0,0.5,  -0.5,0,-0.5, 0.5,0,0.5, 0.5,0,-0.5
+      ]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+      g.computeVertexNormals();
+      return g;
+    })();
 
-    // Córrego com água anime animada dividindo naturalmente Vila e Floresta (z = -29)
+    const overBoxes = [], overCyls = [], overCones = [], overBlobs = [], overPrisms = [], overGlow = [];
+    const caveBoxes = [], caveCones = [], caveBlobs = [], caveGlow = [];
+    const B = (list, x, y, z, sx, sy, sz, c, ry = 0, rx = 0, rz = 0) =>
+      list.push({ x, y, z, sx, sy, sz, c, ry, rx, rz });
+    // Caixa posicionada no espaço local de um objeto girado (casas, barracas)
+    const localBox = (list, ox, oz, rotY, lx, ly, lz, sx, sy, sz, c, extraRy = 0, rx = 0) => {
+      const cos = Math.cos(rotY), sin = Math.sin(rotY);
+      B(list, ox + lx * cos + lz * sin, ly, oz - lx * sin + lz * cos, sx, sy, sz, c, rotY + extraRy, rx);
+    };
+
+    // --- Chão novo: malha subdividida deslocada pela altura, cor por vértice ---
+    const buildGround = () => {
+      const W = 150, D = 300, segX = 100, segZ = 200, centerZ = -98;
+      const geo = new THREE.PlaneGeometry(W, D, segX, segZ);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const cGrass = new THREE.Color(0x69b84a), cGrass2 = new THREE.Color(0x8fce5e);
+      const cDirt = new THREE.Color(0xc9a06b), cStone = new THREE.Color(0xb8ab96);
+      const cSand = new THREE.Color(0xe3cf9e), cBed = new THREE.Color(0x7d9b6a);
+      const col = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i) + centerZ;
+        pos.setZ(i, z);
+        pos.setY(i, terrainHeightAt(x, z));
+        const n = 0.5 + 0.5 * Math.sin(x * 1.7 + z * 2.3) * Math.cos(x * 0.6 - z * 1.1);
+        col.copy(cGrass).lerp(cGrass2, n);
+        if (Math.abs(z - RIVER.centerZ) < RIVER.halfWidth + 1.6) col.copy(cSand);
+        if (Math.abs(z - RIVER.centerZ) < RIVER.halfWidth) col.copy(cBed);
+        const dTrail = distToTrails(x, z);
+        if (z < VILLAGE.minZ && dTrail < 3.4) col.lerp(cDirt, smooth01(3.4, 1.8, dTrail));
+        if (z >= VILLAGE.minZ && z <= VILLAGE.maxZ && Math.abs(x) <= VILLAGE.maxX) {
+          const plaza = Math.hypot(x, z - 2) < 9.5 || Math.abs(x) < 3.4 || Math.abs(z - 2) < 3.2;
+          col.copy(plaza ? cStone : cGrass).lerp(cGrass2, plaza ? 0 : n * 0.7);
+        }
+        colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const ground = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient }));
+      ground.receiveShadow = true;
+      villageGroup.add(ground);
+    };
+    buildGround();
+
+    // Rio novo: lâmina de água com ondulação no shader
+    const riverUniforms = { uTime: mapUniforms.uTime };
     const river = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 9.6),
-      new THREE.MeshBasicMaterial({ map: waterTex })
+      new THREE.PlaneGeometry(150, RIVER.halfWidth * 2, 48, 4),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, uniforms: riverUniforms,
+        vertexShader: `uniform float uTime; varying vec2 vUv; varying float vW;
+          void main(){ vUv = uv; vec3 p = position;
+            vW = sin(p.x * 0.55 + uTime * 1.6) * 0.5 + sin(p.x * 0.18 - uTime * 0.9) * 0.5;
+            p.z += vW * 0.05;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+        fragmentShader: `varying vec2 vUv; varying float vW;
+          void main(){ vec3 deep = vec3(0.10, 0.42, 0.62); vec3 lite = vec3(0.45, 0.82, 0.95);
+            vec3 c = mix(deep, lite, 0.5 + vW * 0.45);
+            float foam = smoothstep(0.92, 1.0, sin(vUv.x * 220.0 + vW * 6.0)) * 0.25;
+            gl_FragColor = vec4(c + foam, 0.88); }`
+      })
     );
     river.rotation.x = -Math.PI / 2;
-    river.position.set(0, 0.04, -29);
+    river.position.set(0, -0.18, RIVER.centerZ);
     villageGroup.add(river);
 
-    // Grama antiga (cones) substituída pelos modelos instanciados do Quaternius em assets/natureza/
-    const vPetals = createAmbientParticles(villageGroup, 95, 26, 10, 0xffb3d9, 0.28);
-    const fLeaves = createAmbientParticles(farmGroup, 95, 34, 10, 0xfef08a, 0.25);
-    farmGroup.position.set(0, 0, -60);
+    // --- Muro da vila: blocos individuais bem juntos, junta fina, topo acabado ---
+    const stoneTones = [0x9a8f7d, 0xa89a84, 0x8d8172, 0xb3a58d];
+    const wallRun = (x0, z0, x1, z1, gapHalf = 0) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const ang = Math.atan2(x1 - x0, z1 - z0);
+      const courses = 6, blockH = 0.62, blockL = 1.24;
+      for (let course = 0; course < courses; course++) {
+        const offset = (course % 2) * blockL * 0.5;
+        for (let d = offset; d < len; d += blockL) {
+          const t = (d + blockL / 2) / len;
+          const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+          if (gapHalf && Math.abs(x) < gapHalf + blockL * 0.4 && course < 5) continue;
+          B(overBoxes, x, blockH / 2 + course * blockH, z,
+            1.1, blockH - 0.035, blockL - 0.045,
+            stoneTones[Math.floor(rand() * stoneTones.length)], ang);
+        }
+      }
+      // Acabamento no topo: laje contínua levemente saliente
+      for (let d = 0; d < len; d += 1.5) {
+        const t = (d + 0.75) / len;
+        const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        if (gapHalf && Math.abs(x) < gapHalf + 0.6) continue;
+        B(overBoxes, x, courses * blockH + 0.14, z, 1.42, 0.28, 1.46, 0x7e7263, ang);
+      }
+    };
+    wallRun(VILLAGE.minX, VILLAGE.minZ, VILLAGE.maxX, VILLAGE.minZ, VILLAGE.portalHalf);
+    wallRun(VILLAGE.minX, VILLAGE.maxZ, VILLAGE.maxX, VILLAGE.maxZ);
+    wallRun(VILLAGE.minX, VILLAGE.minZ, VILLAGE.minX, VILLAGE.maxZ);
+    wallRun(VILLAGE.maxX, VILLAGE.minZ, VILLAGE.maxX, VILLAGE.maxZ);
+    // Torres nos cantos + pilares do portal com lanternas
+    for (const [tx, tz] of [[-25, -22], [25, -22], [-25, 26], [25, 26]]) {
+      overCyls.push({ x: tx, y: 2.6, z: tz, sx: 4.4, sy: 5.2, sz: 4.4, c: 0x94876f });
+      overCones.push({ x: tx, y: 6.6, z: tz, sx: 5.6, sy: 2.8, sz: 5.6, c: 0x8a4a3a });
+    }
+    for (const side of [-1, 1]) {
+      const px = side * (VILLAGE.portalHalf + 0.85);
+      for (let course = 0; course < 8; course++) {
+        B(overBoxes, px, 0.31 + course * 0.62, VILLAGE.minZ, 1.7, 0.585, 1.7,
+          stoneTones[course % stoneTones.length]);
+      }
+      B(overBoxes, px, 5.15, VILLAGE.minZ, 2.1, 0.35, 2.1, 0x7e7263);
+      overGlow.push({ x: px - side * 1.05, y: 3.4, z: VILLAGE.minZ - 0.4, s: 0.55, c: 0xffc46b });
+      B(overBoxes, px - side * 1.05, 3.85, VILLAGE.minZ - 0.4, 0.14, 0.5, 0.14, 0x4a3626);
+      overworldColliders.push({ x: px, z: VILLAGE.minZ, r: 1.15 });
+    }
+    B(overBoxes, 0, 5.5, VILLAGE.minZ, (VILLAGE.portalHalf + 0.85) * 2 + 1.2, 0.7, 1.9, 0x6b4a2f);
+    const portalLight = new THREE.PointLight(0xffb35c, 26, 17, 1.8);
+    portalLight.position.set(0, 3.6, VILLAGE.minZ - 1);
+    villageGroup.add(portalLight);
 
-    // Colisores fixos alinhados às fileiras de casas, praça livre e portal da Vila + Vale
-    overworldColliders.push(
-      { x: 0, z: 0, r: 2.9 },          // Fonte (praça central livre)
-      { x: 0, z: 15.5, r: 3.3 },       // Padaria (fileira norte)
-      { x: -12.5, z: 14.5, r: 3.0 },   // Casa NO (fileira norte)
-      { x: 12.5, z: 14.5, r: 3.0 },    // Casa NE (fileira norte)
-      { x: -14.5, z: 3.5, r: 3.1 },    // Pousada (fileira oeste)
-      { x: -14.5, z: -8.5, r: 3.0 },   // Casa SO (fileira oeste)
-      { x: 14.5, z: 3.5, r: 3.0 },     // Casa Leste (fileira leste)
-      { x: 12.5, z: -8.5, r: 2.3 },    // Barraca / Mercado (canto sudeste)
-      { x: -16, z: -42, r: 3.1 },      // Moinho
-      { x: 18, z: -46, r: 3.1 },       // Casa do Vale
-      { x: -7.2, z: -222.5, r: 3.1 },  // Rochas junto à boca da caverna
-      { x: 7.2, z: -222.5, r: 3.1 },
-      { x: -4.6, z: -219.2, r: 0.85 }, // Cristais laterais
-      { x: 4.6, z: -219.2, r: 0.85 },
-      { x: -4.3, z: -221.5, r: 0.85 }, // Pés do arco da caverna, passagem central livre
-      { x: 4.3, z: -221.5, r: 0.85 },
-      { x: -4.0, z: -21.0, r: 1.55 }, // GRAYBOX: torre oeste do portal da vila
-      { x: 4.0, z: -21.0, r: 1.55 }   // GRAYBOX: torre leste do portal da vila
+    // --- Casas novas: base de pedra, vigas saltadas, telhas em fileiras ---
+    const housePalettes = [
+      [0xf6ede0, 0xb8574a], [0xffe4ec, 0x9c5a68], [0xdcecff, 0x7a6a9c], [0xfff3c8, 0xc46a3d],
+      [0xe6f4e0, 0x8a5a44], [0xfde8d8, 0xa84e5e], [0xe8e2f4, 0x6a7a9c]
+    ];
+    const buildHouse = (hx, hz, rotY, idx) => {
+      const [wallC, roofC] = housePalettes[idx % housePalettes.length];
+      const w = 6.4, d = 5.4, wallH = 3.6;
+      localBox(overBoxes, hx, hz, rotY, 0, 0.45, 0, w + 0.5, 0.9, d + 0.5, 0x8d8172); // base de pedra
+      localBox(overBoxes, hx, hz, rotY, 0, 0.9 + wallH / 2, 0, w, wallH, d, wallC);    // reboco
+      // Vigas de madeira saltadas do reboco (cantos + horizontais + verticais)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        localBox(overBoxes, hx, hz, rotY, sx * w / 2, 0.9 + wallH / 2, sz * d / 2, 0.34, wallH + 0.1, 0.34, 0x5c3a24);
+      }
+      for (const ly of [1.15, 0.9 + wallH - 0.18]) {
+        localBox(overBoxes, hx, hz, rotY, 0, ly, d / 2 + 0.05, w + 0.15, 0.3, 0.18, 0x5c3a24);
+        localBox(overBoxes, hx, hz, rotY, 0, ly, -d / 2 - 0.05, w + 0.15, 0.3, 0.18, 0x5c3a24);
+        localBox(overBoxes, hx, hz, rotY, w / 2 + 0.05, ly, 0, 0.18, 0.3, d + 0.15, 0x5c3a24);
+        localBox(overBoxes, hx, hz, rotY, -w / 2 - 0.05, ly, 0, 0.18, 0.3, d + 0.15, 0x5c3a24);
+      }
+      for (const lx of [-w / 4, w / 4]) {
+        localBox(overBoxes, hx, hz, rotY, lx, 0.9 + wallH / 2, d / 2 + 0.05, 0.26, wallH, 0.16, 0x6b4226);
+      }
+      // Porta e janelas acesas na frente (+z local)
+      localBox(overBoxes, hx, hz, rotY, 0, 1.95, d / 2 + 0.08, 1.25, 2.3, 0.16, 0x6b4226);
+      localBox(overBoxes, hx, hz, rotY, 0, 3.25, d / 2 + 0.1, 1.6, 0.28, 0.2, 0x5c3a24);
+      for (const lx of [-w * 0.3, w * 0.3]) {
+        const cos = Math.cos(rotY), sin = Math.sin(rotY);
+        overGlow.push({
+          x: hx + lx * cos + (d / 2 + 0.1) * sin, y: 2.75,
+          z: hz - lx * sin + (d / 2 + 0.1) * cos,
+          sx: 1.05, sy: 1.15, sz: 0.12, c: 0xffd98a, ry: rotY
+        });
+        localBox(overBoxes, hx, hz, rotY, lx, 2.75, d / 2 + 0.13, 0.1, 1.15, 0.06, 0x5c3a24);
+        localBox(overBoxes, hx, hz, rotY, lx, 2.75, d / 2 + 0.13, 1.05, 0.1, 0.06, 0x5c3a24);
+      }
+      // Telhado em prisma + fileiras de telhas em relevo nas duas águas
+      const roofY = 0.9 + wallH, roofH = 2.5;
+      overPrisms.push({ x: hx, y: roofY, z: hz, sx: w + 1.3, sy: roofH, sz: d + 1.3, c: roofC, ry: rotY });
+      const slope = Math.atan2(roofH, (w + 1.3) / 2);
+      for (let row = 0; row < 5; row++) {
+        const t = row / 5;
+        const lx = (w + 1.3) / 2 * (1 - t) - 0.2;
+        const ly = roofY + roofH * t + 0.1;
+        for (const side of [-1, 1]) {
+          const cos = Math.cos(rotY), sin = Math.sin(rotY);
+          overBoxes.push({
+            x: hx + side * lx * cos, y: ly, z: hz - side * lx * sin,
+            sx: 0.85, sy: 0.14, sz: d + 1.35, c: row % 2 ? roofC : 0x9c4a3e,
+            ry: rotY, rz: -side * slope
+          });
+        }
+      }
+      // Chaminé de pedra
+      localBox(overBoxes, hx, hz, rotY, w * 0.26, roofY + roofH * 0.72, -d * 0.18, 0.85, 1.9, 0.85, 0x8d8172);
+      localBox(overBoxes, hx, hz, rotY, w * 0.26, roofY + roofH * 0.72 + 1.0, -d * 0.18, 1.1, 0.24, 1.1, 0x7e7263);
+      overworldColliders.push({ x: hx, z: hz, r: 4.15 });
+    };
+    // 14 casas em fileiras em volta da praça, viradas para a rua
+    const houseSpots = [
+      [-15, 18.5, Math.PI], [-5, 18.5, Math.PI], [5, 18.5, Math.PI], [15, 18.5, Math.PI],
+      [-19, 9, Math.PI / 2], [-19, -1, Math.PI / 2], [-19, -11, Math.PI / 2],
+      [19, 9, -Math.PI / 2], [19, -1, -Math.PI / 2], [19, -11, -Math.PI / 2],
+      [-16, -16, 0], [-8, -16, 0], [8, -16, 0], [16, -16, 0]
+    ];
+    houseSpots.forEach(([hx, hz, ry], i) => buildHouse(hx, hz, ry, i));
+
+    // --- Praça: fonte central com cristal + mercado ---
+    overCyls.push({ x: 0, y: 0.45, z: 2, sx: 6.4, sy: 0.9, sz: 6.4, c: 0xa89a84 });
+    overCyls.push({ x: 0, y: 0.95, z: 2, sx: 5.6, sy: 0.18, sz: 5.6, c: 0x4db8e8 });
+    overCyls.push({ x: 0, y: 1.5, z: 2, sx: 1.1, sy: 2.2, sz: 1.1, c: 0x94876f });
+    overCyls.push({ x: 0, y: 2.45, z: 2, sx: 2.6, sy: 0.35, sz: 2.6, c: 0xa89a84 });
+    overworldColliders.push({ x: 0, z: 2, r: 3.5 });
+    const fountainCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.55),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
     );
+    fountainCrystal.position.set(0, 3.5, 2);
+    villageGroup.add(fountainCrystal);
+    dynamicProps.crystal = fountainCrystal;
+    // Barracas do mercado (toldo listrado, balcão, caixas)
+    const buildStall = (sx, sz, rotY, awningC) => {
+      localBox(overBoxes, sx, sz, rotY, 0, 0.75, 0, 3.4, 1.5, 1.7, 0x8a6242);
+      for (const px of [-1.55, 1.55]) for (const pz of [-0.85, 0.85]) {
+        localBox(overBoxes, sx, sz, rotY, px, 1.7, pz, 0.16, 3.4, 0.16, 0x5c3a24);
+      }
+      for (let i = 0; i < 5; i++) {
+        localBox(overBoxes, sx, sz, rotY, -1.7 + i * 0.85, 3.55, 0, 0.87, 0.14, 2.5,
+          i % 2 ? 0xfff6e8 : awningC, 0, 0.16);
+      }
+      localBox(overBoxes, sx, sz, rotY, -1.1, 1.75, 0.25, 0.8, 0.5, 0.8, 0xd98a4a);
+      localBox(overBoxes, sx, sz, rotY, 0.15, 1.75, 0.25, 0.8, 0.5, 0.8, 0xe8574a);
+      localBox(overBoxes, sx, sz, rotY, 1.25, 1.75, 0.25, 0.8, 0.5, 0.8, 0x7ec850);
+      overworldColliders.push({ x: sx, z: sz, r: 2.15 });
+    };
+    buildStall(10.5, -6.5, -Math.PI / 2, 0xe8574a);
+    buildStall(10.5, 10.5, -Math.PI / 2, 0x3d9bc4);
+    buildStall(-10.5, 10.5, Math.PI / 2, 0xf2b84b);
+    // Lampiões da praça
+    for (const [lx, lz] of [[-7, -5], [7, -5], [-7, 9], [7, 9], [-4.5, -18], [4.5, -18]]) {
+      B(overBoxes, lx, 1.7, lz, 0.18, 3.4, 0.18, 0x4a3626);
+      overGlow.push({ x: lx, y: 3.55, z: lz, s: 0.6, c: 0xffc46b });
+      overworldColliders.push({ x: lx, z: lz, r: 0.35 });
+    }
+    const plazaLight = new THREE.PointLight(0xffc98a, 30, 26, 1.8);
+    plazaLight.position.set(0, 4.5, 2);
+    villageGroup.add(plazaLight);
 
-    // GRAYBOX: floresta aberta (~186u ponte→caverna) — placas nas 5 bifurcações, baús, marcador de monstro e moitas-guia esparsas
-    const buildForestGraybox = (parent) => {
-      const g = new THREE.Group();
-      const postMat = mat(0x7c5330);
-      const boardMat = mat(0xc79a63);
-      const goldMat = mat(0xf5b700);
-      const redMat = mat(0xd93c4a);
-      const hedgeMat = mat(0x3f7b3b);
-
-      const addSign = (x, z, rotY) => {
-        const sg = new THREE.Group();
-        sg.position.set(x, 0, z);
-        sg.rotation.y = rotY;
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.2, 6), postMat);
-        post.position.y = 1.1;
-        const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.18), boardMat);
-        board.position.set(0.35, 1.85, 0);
-        sg.add(post, board);
-        g.add(sg);
-      };
-
-      const addChest = (x, z, rotY = 0) => {
-        const cg = new THREE.Group();
-        cg.position.set(x, 0, z);
-        cg.rotation.y = rotY;
-        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.0), postMat);
-        base.position.y = 0.45;
-        const band = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.22, 1.06), goldMat);
-        band.position.y = 0.85;
-        cg.add(base, band);
-        g.add(cg);
-      };
-
-      const addMonsterCamp = (x, z) => {
-        const tot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 2.8, 6), postMat);
-        tot.position.set(x, 1.4, z);
-        const banner = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.2, 5), redMat);
-        banner.position.set(x, 2.9, z);
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(2.6, 3.2, 16),
-          new THREE.MeshBasicMaterial({ color: 0xe05252, side: THREE.DoubleSide })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.set(x, 0.05, z);
-        g.add(tot, banner, ring);
-      };
-
-      // 5 placas nas bifurcações fixas
-      addSign(3.8, -59.5, -0.5);     // Bifurcação 1 (NE loop)
-      addSign(-9.0, -84.5, 2.8);     // Bifurcação 2 (NO baú)
-      addSign(7.0, -121.0, -0.6);    // Bifurcação 3 (SE loop)
-      addSign(-6.2, -147.0, 2.9);    // Bifurcação 4 (SO monstros)
-      addSign(2.5, -184.5, -0.35);   // Bifurcação 5 (S baú)
-
-      // 2 baús graybox nos desvios curtos (NO e Sul) + 1 marcador de monstros (SO)
-      addChest(-34, -92, 0.5);
-      addChest(28, -194, -0.6);
-      addMonsterCamp(-36, -156);
-
-      // Blocos esparsos de cerca-viva/moitas guiando as campinas (InstancedMesh, 1 draw call)
-      const hedgeSpots = [
-        [-14, -52, 6.5, 2.2, 2.2, 0.15], [14, -52, 6.0, 2.2, 2.2, -0.1],
-        [15, -72, 7.5, 2.0, 2.4, -0.5],  [-20, -78, 8.0, 2.2, 2.4, 0.25],
-        [-22, -104, 7.5, 2.2, 2.4, -0.2], [18, -100, 7.0, 2.0, 2.4, 0.45],
-        [-18, -134, 8.0, 2.2, 2.4, 0.1],  [22, -136, 7.5, 2.2, 2.4, -0.45],
-        [20, -162, 7.5, 2.2, 2.4, 0.55],  [-22, -172, 8.0, 2.2, 2.4, -0.2],
-        [-16, -198, 7.0, 2.2, 2.2, 0.2],  [16, -206, 7.0, 2.2, 2.2, -0.25]
-      ];
-      const hGeo = new THREE.BoxGeometry(1, 1, 1);
-      const hInst = new THREE.InstancedMesh(hGeo, hedgeMat, hedgeSpots.length);
-      const d = new THREE.Object3D();
-      hedgeSpots.forEach(([x, z, sx, sy, sz, ry], idx) => {
-        d.position.set(x, sy * 0.5, z);
-        d.rotation.set(0, ry, 0);
-        d.scale.set(sx, sy, sz);
-        d.updateMatrix();
-        hInst.setMatrixAt(idx, d.matrix);
-      });
-      hInst.instanceMatrix.needsUpdate = true;
-      g.add(hInst);
-
-      // === CHÃO EM GEOMETRIA 3D: pedras individuais da praça sobre base escura das juntas (sem colisão) ===
-      const plazaMortar = new THREE.Mesh(
-        new THREE.CircleGeometry(8.75, 40),
-        new THREE.MeshToonMaterial({ color: 0x241f1b, gradientMap: toonGradient })
-      );
-      plazaMortar.rotation.x = -Math.PI / 2;
-      plazaMortar.position.set(0, 0.012, 0);
-      plazaMortar.receiveShadow = true;
-      parent.add(plazaMortar);
-
-      // ~420 lajes individuais bem juntas (fio escuro fino entre pedras, altura/inclinação sutis)
-      const slabCoords = [];
-      let pSeed = 20261;
-      const pRand = () => {
-        pSeed = (pSeed * 1664525 + 1013904223) >>> 0;
-        return pSeed / 4294967296;
-      };
-      for (let r = 3.15; r <= 8.25; r += 0.94) {
-        const ringCount = Math.max(12, Math.round((2 * Math.PI * r) / 0.96));
-        const phase = pRand() * Math.PI * 2;
-        for (let i = 0; i < ringCount; i++) {
-          const ang = phase + (i / ringCount) * Math.PI * 2 + (pRand() - 0.5) * 0.04;
-          const rr = r + (pRand() - 0.5) * 0.08;
-          slabCoords.push([Math.cos(ang) * rr, Math.sin(ang) * rr, pRand()]);
+    // --- Ponte nova em arco: tabuleiro de pranchas, corrimão, pilares ---
+    for (let z = BRIDGE.maxZ; z >= BRIDGE.minZ; z -= 0.92) {
+      const y = bridgeHeightAt(0, z);
+      const slope = (bridgeHeightAt(0, z - 0.5) - bridgeHeightAt(0, z + 0.5));
+      B(overBoxes, 0, y - 0.14, z, BRIDGE.halfWidth * 2 + 0.5, 0.28, 0.88,
+        Math.floor(z * 2) % 2 ? 0x9c7248 : 0x8a6242, 0, Math.atan(slope));
+      for (const side of [-1, 1]) {
+        B(overBoxes, side * (BRIDGE.halfWidth + 0.18), y + 0.95, z, 0.2, 0.2, 0.95, 0x6b4a2f, 0, Math.atan(slope));
+        B(overBoxes, side * (BRIDGE.halfWidth + 0.18), y + 0.5, z, 0.14, 0.14, 0.95, 0x7a5636, 0, Math.atan(slope));
+        if (Math.round(z * 2) % 4 === 0) {
+          B(overBoxes, side * (BRIDGE.halfWidth + 0.18), y + 0.5, z, 0.24, 1.15, 0.24, 0x5c3a24);
         }
       }
-      const slabGeo = new THREE.CylinderGeometry(0.57, 0.61, 0.08, 6);
-      const slabMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('casa-parede.webp', 0.6, 0.6),
-        normalMap: loadNormalTex('casa-parede-normal.webp', 0.6, 0.6),
-        normalScale: new THREE.Vector2(0.35, 0.35),
-        color: 0xffffff,
-        gradientMap: toonGradient
-      });
-      const plazaSlabs = new THREE.InstancedMesh(slabGeo, slabMat, slabCoords.length);
-      plazaSlabs.receiveShadow = true;
-      const rd = new THREE.Object3D();
-      const rc = new THREE.Color();
-      const slabPalette = [0xe8dac2, 0xdccfba, 0xd3c4ac, 0xcabaa0, 0xefe3ce];
-      slabCoords.forEach(([sx, sz, rv], idx) => {
-        const hVar = 0.8 + rv * 0.48;
-        rd.position.set(sx, 0.014 + 0.025 * hVar, sz);
-        rd.rotation.set((pRand() - 0.5) * 0.035, pRand() * Math.PI, (pRand() - 0.5) * 0.035);
-        rd.scale.set(0.88 + pRand() * 0.16, hVar, 0.88 + pRand() * 0.16);
-        rd.updateMatrix();
-        plazaSlabs.setMatrixAt(idx, rd.matrix);
-        rc.setHex(slabPalette[idx % slabPalette.length]);
-        plazaSlabs.setColorAt(idx, rc);
-      });
-      plazaSlabs.instanceMatrix.needsUpdate = true;
-      plazaSlabs.instanceColor.needsUpdate = true;
-      parent.add(plazaSlabs);
-
-      // === DETALHES 3D NA TRILHA E BORDAS: pedrinhas/torrões (280), raízes (70), folhas secas (140) ===
-      const reliefGroup = new THREE.Group();
-      let rSeed = 51509;
-      const rRand = () => {
-        rSeed = (rSeed * 1664525 + 1013904223) >>> 0;
-        return rSeed / 4294967296;
-      };
-
-      const pebbleGeo = new THREE.DodecahedronGeometry(0.11, 0);
-      const pebbleMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient });
-      const pebbleCount = 280;
-      const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
-      const pebblePalette = [0xa89d8a, 0x8e7c64, 0x7a6a58, 0xbab09c, 0x6f5a46];
-      for (let i = 0; i < pebbleCount; i++) {
-        let px, pz, sx, sy, sz;
-        if (i < 60) {
-          const ang = rRand() * Math.PI * 2;
-          const rr = 3.2 + rRand() * 5.7;
-          px = Math.cos(ang) * rr;
-          pz = Math.sin(ang) * rr;
-          sx = 0.75 + rRand() * 1.0; sy = 0.35 + rRand() * 0.4; sz = 0.75 + rRand() * 0.95;
-        } else {
-          const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
-          const si = Math.floor(rRand() * (poly.length - 1));
-          const t = rRand();
-          const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
-          const cz = poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t;
-          const onEdge = rRand() < 0.74;
-          px = cx + (onEdge ? (rRand() < 0.5 ? -1 : 1) * (2.0 + rRand() * 2.2) : (rRand() * 2 - 1) * 2.3);
-          pz = Math.min(-35.5, cz + (rRand() * 2 - 1) * 1.6);
-          sx = 0.8 + rRand() * 1.35; sy = 0.42 + rRand() * 0.5; sz = 0.8 + rRand() * 1.25;
-        }
-        const py = terrainHeightAt(px, pz);
-        rd.position.set(px, py + 0.03 + sy * 0.025, pz);
-        rd.rotation.set(rRand() * 0.4, rRand() * Math.PI * 2, rRand() * 0.4);
-        rd.scale.set(sx, sy, sz);
-        rd.updateMatrix();
-        pebbles.setMatrixAt(i, rd.matrix);
-        rc.setHex(pebblePalette[i % pebblePalette.length]);
-        pebbles.setColorAt(i, rc);
+    }
+    for (const pz of [-27, -35]) {
+      for (const side of [-1, 1]) {
+        B(overBoxes, side * 2.4, -0.4, pz, 1.3, 2.4, 1.3, 0x8d8172);
       }
-      pebbles.instanceMatrix.needsUpdate = true;
-      pebbles.instanceColor.needsUpdate = true;
-      reliefGroup.add(pebbles);
+    }
+    for (const side of [-1, 1]) {
+      overGlow.push({ x: side * 3.2, y: bridgeHeightAt(0, -31) + 1.7, z: -31, s: 0.55, c: 0xffc46b });
+    }
 
-      // Raízes de madeira nas bordas da trilha (70 instâncias, sem colisão)
-      const rootGeo = new THREE.CylinderGeometry(0.06, 0.11, 1.5, 5);
-      rootGeo.rotateZ(Math.PI * 0.5);
-      const rootMat = new THREE.MeshToonMaterial({ color: 0x5c4028, gradientMap: toonGradient });
-      const rootCount = 70;
-      const roots = new THREE.InstancedMesh(rootGeo, rootMat, rootCount);
-      let rootPlaced = 0;
-      for (let i = 0; i < rootCount * 3 && rootPlaced < rootCount; i++) {
-        const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
-        const si = Math.floor(rRand() * (poly.length - 1));
-        const t = rRand();
-        const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
-        const cz = Math.min(-36.5, poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t);
-        const side = rRand() < 0.5 ? -1 : 1;
-        const rx = cx + side * (3.2 + rRand() * 2.6);
-        const rz = cz;
-        if (distToAnyTrail(rx, rz) < 3.0) continue;
-        rd.position.set(rx, terrainHeightAt(rx, rz) + 0.03, rz);
-        rd.rotation.set((rRand() - 0.5) * 0.12, rRand() * Math.PI, (rRand() - 0.5) * 0.12);
-        const rsc = 0.75 + rRand() * 0.85;
-        rd.scale.set(rsc, 0.7 + rRand() * 0.4, rsc);
-        rd.updateMatrix();
-        roots.setMatrixAt(rootPlaced++, rd.matrix);
+    // --- Vegetação facetada nova (árvores/moitas em blocos esparsos) ---
+    const treeTrunks = [], treeCanopies = [], bushes = [], rocks = [], flowers = [];
+    const leafTones = [0x3f9e4d, 0x57b84a, 0x2f8f5b, 0x74c95e, 0x4aa86b];
+    const placeTree = (x, z, s) => {
+      const y = terrainHeightAt(x, z);
+      treeTrunks.push({ x, y: y + 1.15 * s, z, sx: 0.55 * s, sy: 2.3 * s, sz: 0.55 * s, c: 0x6c4830 });
+      const c = leafTones[Math.floor(rand() * leafTones.length)];
+      treeCanopies.push({ x, y: y + (2.3 + 1.15) * s, z, sx: 3.4 * s, sy: 3.1 * s, sz: 3.4 * s, c, ry: rand() * 3 });
+      treeCanopies.push({ x: x + 0.7 * s, y: y + 4.15 * s, z: z + 0.3 * s, sx: 2.2 * s, sy: 2.0 * s, sz: 2.2 * s, c: leafTones[Math.floor(rand() * leafTones.length)], ry: rand() * 3 });
+      if (Math.abs(x) < 60 && z > -224) overworldColliders.push({ x, z, r: 0.55 * s });
+    };
+    // Blocos esparsos guiando a floresta (longe da trilha, campinas abertas)
+    let treesPlaced = 0, guard = 0;
+    while (treesPlaced < 620 && guard < 9000) {
+      guard++;
+      const x = randRange(-57, 57), z = randRange(-220, -40);
+      const d = distToTrails(x, z);
+      if (d < 5.2) continue;
+      if (rand() > Math.min(1, (d - 5.2) / 16)) continue; // ralo perto, denso longe
+      placeTree(x, z, randRange(0.85, 1.5));
+      treesPlaced++;
+    }
+    // Árvores ornamentais da vila e margens do rio
+    for (const [x, z] of [[-12, 14], [12, 14], [-13, -13], [13, -13], [-8, -25.5], [8, -25.5], [-9, -37], [9, -37]]) {
+      placeTree(x, z, 1.05);
+    }
+    for (let i = 0; i < 340; i++) {
+      const x = randRange(-56, 56), z = randRange(-218, -40);
+      if (distToTrails(x, z) < 3.8) continue;
+      bushes.push({ x, y: terrainHeightAt(x, z) + 0.45, z, sx: randRange(1.1, 2.0), sy: randRange(0.8, 1.3), sz: randRange(1.1, 2.0), c: leafTones[Math.floor(rand() * leafTones.length)], ry: rand() * 3 });
+    }
+    for (let i = 0; i < 150; i++) {
+      const x = randRange(-56, 56), z = randRange(-220, -26);
+      if (distToTrails(x, z) < 3.4 || Math.abs(z - RIVER.centerZ) < 6) continue;
+      const s = randRange(0.7, 2.4);
+      rocks.push({ x, y: terrainHeightAt(x, z) + s * 0.28, z, sx: s, sy: s * 0.75, sz: s, c: stoneTones[Math.floor(rand() * stoneTones.length)], ry: rand() * 3 });
+      if (s > 1.5) overworldColliders.push({ x, z, r: s * 0.55 });
+    }
+    const flowerTones = [0xff8fb3, 0xffd166, 0xc39bff, 0xffffff, 0xff7a6b];
+    for (let i = 0; i < 420; i++) {
+      const inVillage = rand() < 0.3;
+      const x = inVillage ? randRange(-22, 22) : randRange(-40, 40);
+      const z = inVillage ? randRange(-19, 23) : randRange(-210, -42);
+      if (!inVillage && distToTrails(x, z) < 3) continue;
+      if (inVillage && (Math.hypot(x, z - 2) < 10 || Math.abs(x) < 4)) continue;
+      flowers.push({ x, y: terrainHeightAt(x, z) + 0.22, z, s: 0.32, c: flowerTones[Math.floor(rand() * flowerTones.length)] });
+    }
+    buildInstanced(cylGeo, treeTrunks, toonMat(), villageGroup);
+    buildInstanced(blobGeo, treeCanopies, toonMat(), villageGroup);
+    buildInstanced(blobGeo, bushes, toonMat(), villageGroup, false);
+    buildInstanced(blobGeo, rocks, toonMat(), villageGroup);
+    buildInstanced(sphereGeo, flowers, new THREE.MeshBasicMaterial({ color: 0xffffff }), villageGroup, false);
+
+    // Placas de madeira nas bifurcações + baús nos desvios
+    const signAt = (x, z, ry) => {
+      const y = terrainHeightAt(x, z);
+      B(overBoxes, x, y + 0.85, z, 0.18, 1.7, 0.18, 0x5c3a24);
+      B(overBoxes, x, y + 1.55, z, 1.5, 0.5, 0.1, 0xa8763e, ry);
+      B(overBoxes, x, y + 1.05, z, 1.15, 0.42, 0.1, 0x96683a, ry + 0.5);
+      overworldColliders.push({ x, z, r: 0.35 });
+    };
+    signAt(1.8, -57, 0.4); signAt(-6.5, -85, -0.5); signAt(4.5, -125, 0.5);
+    signAt(-6.5, -149, -0.4); signAt(1.5, -189, -0.6); signAt(2.2, -41, 0.2);
+    const chestAt = (x, z, ry) => {
+      const y = terrainHeightAt(x, z);
+      localBox(overBoxes, x, z, ry, 0, y + 0.42, 0, 1.25, 0.84, 0.85, 0x7a4a26);
+      localBox(overBoxes, x, z, ry, 0, y + 0.98, 0, 1.32, 0.3, 0.9, 0x8a5a30);
+      localBox(overBoxes, x, z, ry, 0, y + 0.72, 0.46, 0.3, 0.42, 0.08, 0xf2c84b);
+      overworldColliders.push({ x, z, r: 0.85 });
+    };
+    chestAt(-32, -96, 0.8); chestAt(-32, -160, -0.6); chestAt(-28, -202, 1.2);
+
+    // Boca da caverna no fim da floresta: arco de pedras + cristais
+    for (let i = 0; i < 26; i++) {
+      const ang = (i / 25) * Math.PI;
+      const rx = Math.cos(ang) * 7.5, ry2 = Math.sin(ang) * 6.4;
+      const s = randRange(1.8, 3.0);
+      overBlobs.push({ x: rx, y: ry2 + 0.4, z: -220.5, sx: s, sy: s, sz: s, c: 0x5c6478, ry: rand() * 3 });
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const s = randRange(2.2, 4.2);
+        overBlobs.push({ x: side * randRange(8, 13), y: s * 0.3, z: randRange(-224, -214), sx: s, sy: s * 1.2, sz: s, c: 0x66708a, ry: rand() * 3 });
       }
-      roots.count = rootPlaced;
-      roots.instanceMatrix.needsUpdate = true;
-      reliefGroup.add(roots);
+      overCones.push({ x: side * 4.8, y: 0.9, z: -216.5, sx: 1.1, sy: 1.9, sz: 1.1, c: 0x67e8f9, rz: side * 0.18 });
+      overGlow.push({ x: side * 4.8, y: 1.9, z: -216.5, s: 0.5, c: 0x9beaff });
+    }
+    B(overBoxes, 0, 3.1, -221.8, 11, 6.4, 0.6, 0x14182b); // escuridão da boca
 
-      // Folhas secas caídas na borda da praça e ao longo das trilhas (140 instâncias)
-      const leafGeo = new THREE.PlaneGeometry(0.24, 0.14);
-      const leafMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, side: THREE.DoubleSide });
-      const leafCount = 140;
-      const leaves = new THREE.InstancedMesh(leafGeo, leafMat, leafCount);
-      const leafPalette = [0xc48b3b, 0xb26e32, 0xd4a84f, 0xa8642b];
-      for (let i = 0; i < leafCount; i++) {
-        let lx, lz;
-        if (i < 40) {
-          const ang = rRand() * Math.PI * 2;
-          const rr = 4.2 + rRand() * 4.8;
-          lx = Math.cos(ang) * rr;
-          lz = Math.sin(ang) * rr;
-        } else {
-          const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
-          const si = Math.floor(rRand() * (poly.length - 1));
-          const t = rRand();
-          const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
-          const cz = Math.min(-36.2, poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t);
-          lx = cx + (rRand() < 0.5 ? -1 : 1) * (1.8 + rRand() * 3.4);
-          lz = cz + (rRand() * 2 - 1) * 1.4;
-        }
-        rd.position.set(lx, terrainHeightAt(lx, lz) + 0.044, lz);
-        rd.rotation.set(-Math.PI * 0.5 + (rRand() - 0.5) * 0.18, rRand() * Math.PI * 2, (rRand() - 0.5) * 0.18);
-        const lsc = 0.75 + rRand() * 0.75;
-        rd.scale.set(lsc, lsc, lsc);
-        rd.updateMatrix();
-        leaves.setMatrixAt(i, rd.matrix);
-        rc.setHex(leafPalette[i % leafPalette.length]);
-        leaves.setColorAt(i, rc);
+    // Anel de horizonte novo: montanhas e pinheiros distantes na neblina
+    const horizonPeaks = [], horizonPines = [];
+    for (let i = 0; i < 46; i++) {
+      const ang = (i / 46) * Math.PI * 2;
+      const dist = randRange(125, 165);
+      const x = Math.cos(ang) * dist, z = -98 + Math.sin(ang) * dist * 1.25;
+      const h = randRange(26, 52);
+      horizonPeaks.push({ x, y: h / 2 - 3, z, sx: randRange(38, 64), sy: h, sz: randRange(38, 64), c: i % 2 ? 0x5d7396 : 0x6d84a8, ry: rand() * 3 });
+    }
+    for (let i = 0; i < 220; i++) {
+      const side = rand() < 0.5 ? -1 : 1;
+      const x = side * randRange(66, 105), z = randRange(-240, 45);
+      const h = randRange(9, 17);
+      horizonPines.push({ x, y: h / 2, z, sx: h * 0.42, sy: h, sz: h * 0.42, c: 0x2e6b4f, ry: rand() * 3 });
+    }
+    buildInstanced(coneGeo, horizonPeaks, new THREE.MeshBasicMaterial({ color: 0xffffff }), villageGroup, false);
+    buildInstanced(coneGeo, horizonPines, new THREE.MeshBasicMaterial({ color: 0xffffff }), villageGroup, false);
+
+    // --- Grama 3D nova: 50 mil lâminas instanciadas, vento no shader ---
+    const buildGrass = () => {
+      const COUNT = 50000;
+      const blade = new THREE.PlaneGeometry(0.14, 1, 1, 3);
+      blade.translate(0, 0.5, 0);
+      const bp = blade.attributes.position;
+      for (let i = 0; i < bp.count; i++) {
+        const y = bp.getY(i);
+        bp.setX(i, bp.getX(i) * (1 - y * 0.82)); // afina até a ponta
       }
-      leaves.instanceMatrix.needsUpdate = true;
-      leaves.instanceColor.needsUpdate = true;
-      reliefGroup.add(leaves);
-
-      parent.add(reliefGroup);
-
-      parent.add(g);
-    };
-    buildForestGraybox(villageGroup);
-
-    // Muro da vila em relevo 3D real: núcleo escuro das juntas + blocos de pedra individuais instanciados (colisão intacta)
-    const buildVillageWallGraybox = (parent) => {
-      const g = new THREE.Group();
-      const mortarMat = new THREE.MeshToonMaterial({ color: 0x24201c, gradientMap: toonGradient });
-      const blockMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('muro-pedra.webp', 0.6, 0.6),
-        normalMap: loadNormalTex('muro-pedra-normal.webp', 0.6, 0.6),
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        color: 0xffffff,
-        gradientMap: toonGradient
-      });
-      const towerMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('muro-pedra.webp', 2, 2),
-        normalMap: loadNormalTex('muro-pedra-normal.webp', 2, 2),
-        normalScale: new THREE.Vector2(0.65, 0.65),
-        color: 0xddd4c8,
-        gradientMap: toonGradient
-      });
-      const roofMat = mat(0xb85042);
-      const wallH = 4.2;
-      const wallT = 1.6;
-
-      // Acumula matrizes de blocos individuais bem juntos (bloco encostando no bloco, só um fio escuro atrás)
-      const blockData = [];
-      let bSeed = 40409;
-      const bRand = () => {
-        bSeed = (bSeed * 1664525 + 1013904223) >>> 0;
-        return bSeed / 4294967296;
-      };
-      const blockPalette = [0xd8cfc2, 0xccc2b4, 0xc2b7a8, 0xe0d8cc, 0xbab0a2];
-
-      const addWallSeg = (x, z, w, d) => {
-        // Núcleo escuro recuado gera a junta escura atrás dos blocos
-        const core = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), mortarMat);
-        core.position.set(x, wallH * 0.5, z);
-        core.castShadow = true;
-        core.receiveShadow = true;
-        g.add(core);
-
-        const alongX = w >= d;
-        const len = alongX ? w : d;
-        const thick = alongX ? d : w;
-        const bW = 1.05, bH = 0.68, rows = 6;
-        const cols = Math.max(2, Math.round(len / (bW + 0.03)));
-        const stepX = len / cols;
-        const stepY = wallH / rows;
-
-        for (let r = 0; r < rows; r++) {
-          const offset = (r % 2) * stepX * 0.5;
-          for (let c = 0; c < cols; c++) {
-            const along = -len * 0.5 + (c + 0.5) * stepX + (offset * (c < cols - 1 ? 0.3 : -0.15));
-            const clampedAlong = Math.max(-len * 0.5 + bW * 0.45, Math.min(len * 0.5 - bW * 0.45, along));
-            const by = (r + 0.5) * stepY;
-            for (const face of [-1, 1]) {
-              const out = thick * 0.5 + 0.04 + bRand() * 0.06;
-              const bx = alongX ? x + clampedAlong : x + face * out;
-              const bz = alongX ? z + face * out : z + clampedAlong;
-              blockData.push({
-                x: bx, y: by, z: bz,
-                sx: alongX ? stepX * 0.96 : 0.22 + bRand() * 0.07,
-                sy: stepY * 0.93,
-                sz: alongX ? 0.22 + bRand() * 0.07 : stepX * 0.96,
-                ry: 0,
-                col: blockPalette[Math.floor(bRand() * blockPalette.length)]
-              });
-            }
-          }
-        }
-        // Capeamento/acabamento de pedra no topo e ameias bem definidas
-        const step = 3.2;
-        const count = Math.max(1, Math.floor(len / step));
-        for (let i = 0; i < count; i++) {
-          const off = -len * 0.5 + (i + 0.5) * (len / count);
-          blockData.push({
-            x: alongX ? x + off : x,
-            y: wallH + 0.38,
-            z: alongX ? z : z + off,
-            sx: alongX ? 1.35 : thick + 0.18,
-            sy: 0.78,
-            sz: alongX ? thick + 0.18 : 1.35,
-            ry: 0,
-            col: 0xc8bfb2
-          });
-        }
-      };
-
-      const addTower = (x, z, r = 2.1, h = 6.2) => {
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.96, r * 1.02, h, 10), mortarMat);
-        body.position.set(x, h * 0.5, z);
-        body.castShadow = true;
-        body.receiveShadow = true;
-        g.add(body);
-        // Anéis de blocos individuais em volta da torre
-        const rings = 8;
-        const segs = 12;
-        const rStep = h / rings;
-        for (let ri = 0; ri < rings; ri++) {
-          const phase = (ri % 2) * (Math.PI / segs);
-          for (let si = 0; si < segs; si++) {
-            const ang = phase + (si / segs) * Math.PI * 2;
-            const out = r * 1.0 + bRand() * 0.07;
-            blockData.push({
-              x: x + Math.cos(ang) * out,
-              y: (ri + 0.5) * rStep,
-              z: z + Math.sin(ang) * out,
-              sx: 0.24,
-              sy: rStep * 0.92,
-              sz: (2 * Math.PI * r) / segs * 0.97,
-              ry: -ang,
-              col: blockPalette[Math.floor(bRand() * blockPalette.length)]
-            });
-          }
-        }
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 1.3, 3.1, 10), roofMat);
-        cap.position.set(x, h + 1.55, z);
-        cap.castShadow = true;
-        g.add(cap);
-      };
-
-      // Muro Norte, Oeste, Leste e Sul (Sul aberto apenas no vão central do portal)
-      addWallSeg(0, 22, 44, wallT);
-      addWallSeg(-22, 0.5, wallT, 43);
-      addWallSeg(22, 0.5, wallT, 43);
-      addWallSeg(-12.8, -21, 18.4, wallT);
-      addWallSeg(12.8, -21, 18.4, wallT);
-
-      // 4 torres de canto + portal único alinhado com a rua (x=0) e a ponte (z=-29)
-      addTower(-22, 22, 2.2, 6.4);
-      addTower(22, 22, 2.2, 6.4);
-      addTower(-22, -21, 2.2, 6.4);
-      addTower(22, -21, 2.2, 6.4);
-      addTower(-4.0, -21, 1.55, 6.6);
-      addTower(4.0, -21, 1.55, 6.6);
-
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.6, 2.2), towerMat);
-      lintel.position.set(0, 5.4, -21);
-      lintel.castShadow = true;
-      g.add(lintel);
-      const archBanner = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.65, 2.4), roofMat);
-      archBanner.position.set(0, 6.4, -21);
-      g.add(archBanner);
-
-      // 1 único InstancedMesh para TODOS os blocos de pedra do muro/torres!
-      const bGeo = new THREE.BoxGeometry(1, 1, 1);
-      const bInst = new THREE.InstancedMesh(bGeo, blockMat, blockData.length);
-      bInst.castShadow = false;
-      bInst.receiveShadow = true;
-      const bd = new THREE.Object3D();
-      const bc = new THREE.Color();
-      for (let i = 0; i < blockData.length; i++) {
-        const b = blockData[i];
-        bd.position.set(b.x, b.y, b.z);
-        bd.rotation.set(0, b.ry, 0);
-        bd.scale.set(b.sx, b.sy, b.sz);
-        bd.updateMatrix();
-        bInst.setMatrixAt(i, bd.matrix);
-        bc.setHex(b.col);
-        bInst.setColorAt(i, bc);
-      }
-      bInst.instanceMatrix.needsUpdate = true;
-      bInst.instanceColor.needsUpdate = true;
-      g.add(bInst);
-
-      parent.add(g);
-    };
-    buildVillageWallGraybox(villageGroup);
-
-    // GRAYBOX: caverna fechada de pedra escura — labirinto até a Arena do Troll (substituir na modelagem final)
-    const buildCaveGraybox = (parent) => {
-      const g = new THREE.Group();
-      const floorMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('caverna-pedra.webp', 3, 3),
-        normalMap: loadNormalTex('caverna-pedra-normal.webp', 3, 3),
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        color: 0x5c729c,
-        gradientMap: toonGradient
-      });
-      const wallMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('caverna-pedra.webp', 2, 1.5),
-        normalMap: loadNormalTex('caverna-pedra-normal.webp', 2, 1.5),
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        color: 0x4b628c,
-        gradientMap: toonGradient
-      });
-      const archMat = mat(0x3f547a);
-      const torchWood = mat(0x6e4a2e);
-      const torchFlame = new THREE.MeshBasicMaterial({ color: 0xffb347 });
-      const crystalMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
-      const wallH = 6.2;
-
-      const addFloor = (minX, maxX, minZ, maxZ, tint = 0x5c729c) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, 0.34, maxZ - minZ), floorMat);
-        m.position.set((minX + maxX) * 0.5, -0.17, (minZ + maxZ) * 0.5);
-        m.receiveShadow = true;
-        g.add(m);
-      };
-
-      const addWall = (x1, z1, x2, z2, h = wallH, thick = 1.4) => {
-        const dx = x2 - x1, dz = z2 - z1;
-        const len = Math.hypot(dx, dz) + thick * 0.4;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), wallMat);
-        m.position.set((x1 + x2) * 0.5, h * 0.5, (z1 + z2) * 0.5);
-        m.rotation.y = -Math.atan2(dz, dx);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        g.add(m);
-      };
-
-      const addTorch = (x, z) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.3, 6), torchWood);
-        post.position.set(x, 1.15, z);
-        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), torchFlame);
-        flame.position.set(x, 2.45, z);
-        g.add(post, flame);
-      };
-
-      const addCrystal = (x, z, s = 1.0) => {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(0.55 * s, 2.1 * s, 5), crystalMat);
-        c.position.set(x, 1.0 * s, z);
-        g.add(c);
-      };
-
-      // Pisos das salas e corredores (coincidem 1:1 com DUNGEON_RECTS)
-      addFloor(-6.2, 6.2, -44.2, -33.6, 0x2f3550);   // Entrada
-      addFloor(-4.2, 4.2, -34.2, -21.6, 0x2b3048);   // Corredor 1
-      addFloor(-4.2, 14.2, -22.2, -13.8, 0x313652);  // Curva Leste
-      addFloor(-14.2, -3.8, -22.2, -14.8, 0x293250); // Nicho Oeste
-      addFloor(5.8, 14.2, -14.4, -1.6, 0x2b3048);    // Corredor 2
-      addFloor(-4.2, 14.2, -2.2, 6.2, 0x313652);     // Curva Oeste
-      addFloor(-4.7, 4.7, 5.6, 12.6, 0x2f3550);      // Entrada da Arena
-
-      // Paredes externas exatas (nenhuma parede atravessa passagem aberta!)
-      addWall(-6.5, -44.5, 6.5, -44.5);              // Fundo da entrada
-      addWall(-6.5, -44.5, -6.5, -33.6);             // Oeste entrada
-      addWall(6.5, -44.5, 6.5, -33.6);               // Leste entrada
-      addWall(-6.5, -33.6, -4.4, -33.6);             // Ombro O entrada
-      addWall(4.4, -33.6, 6.5, -33.6);               // Ombro L entrada
-      addWall(-4.5, -33.6, -4.5, -22.0);             // Oeste corredor 1
-      addWall(4.5, -33.6, 4.5, -22.0);               // Leste corredor 1
-      addWall(-14.5, -22.4, -4.5, -22.4);            // Sul nicho oeste (deixa saída do corredor 1 ABERTA!)
-      addWall(4.5, -22.4, 14.5, -22.4);              // Sul curva leste (deixa saída do corredor 1 ABERTA!)
-      addWall(-14.5, -22.4, -14.5, -14.5);           // Fundo nicho oeste
-      addWall(-14.5, -14.5, 5.8, -14.5);             // Norte nicho + trecho curva
-      addWall(14.5, -22.4, 14.5, 6.2);               // Leste curva leste + corredor 2 + curva oeste
-      addWall(5.6, -14.5, 5.6, -2.2);                // Oeste corredor 2
-      addWall(-4.5, -2.3, 5.8, -2.3);                // Sul curva oeste
-      addWall(-4.6, -2.3, -4.6, 12.2);               // Oeste curva oeste + entrada arena
-      addWall(4.8, 6.2, 14.5, 6.2);                  // Norte curva oeste
-      addWall(4.8, 6.2, 4.8, 12.2);                  // Leste entrada arena
-
-      // Arena circular do Troll Chefe em (0, 24), raio 15m
-      const arenaFloor = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 16.0, 0.34, 40), floorMat);
-      arenaFloor.position.set(0, -0.17, 24);
-      arenaFloor.receiveShadow = true;
-      g.add(arenaFloor);
-
-      const runeDisc = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.4, 0.16, 36), mat(0x3f548c));
-      runeDisc.position.set(0, 0.04, 24);
-      runeDisc.receiveShadow = true;
-      g.add(runeDisc);
-      const runeRing = new THREE.Mesh(
-        new THREE.RingGeometry(4.2, 9.2, 40),
-        new THREE.MeshBasicMaterial({ color: 0x64baff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-      );
-      runeRing.rotation.x = -Math.PI / 2;
-      runeRing.position.set(0, 0.14, 24);
-      g.add(runeRing);
-
-      // Paredões fechando a arena do Troll (abertura norte para a entrada em z≈9.5)
-      for (let i = 0; i < 20; i++) {
-        const ang = (i / 20) * Math.PI * 2;
-        const wx = Math.cos(ang) * 15.6;
-        const wz = 24 + Math.sin(ang) * 15.6;
-        if (wz < 11.2 && Math.abs(wx) < 5.0) continue;
-        const blk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.8, 2.0), wallMat);
-        blk.position.set(wx, 3.4, wz);
-        blk.rotation.y = -ang + Math.PI * 0.5;
-        blk.castShadow = true;
-        g.add(blk);
-      }
-
-      // Arcos simples de teto/entrada no labirinto (deixa a câmera 3ª pessoa legível)
-      for (const [ax, az, rot] of [[0, -34, 0], [0, -22, 0], [10, -14, 0], [10, -2, 0], [0, 6.2, 0]]) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.1, 1.4), archMat);
-        beam.position.set(ax, wallH + 0.3, az);
-        beam.rotation.y = rot;
-        g.add(beam);
-      }
-
-      // Tochas e cristais guiando cada curva sem cegar no celular
-      [[-4.8, -36], [4.8, -36], [-3.2, -26], [3.2, -26], [12.8, -18], [12.8, -8], [7.2, -8], [-3.2, 2], [3.6, 8], [-3.6, 8]]
-        .forEach(([tx, tz]) => addTorch(tx, tz));
-      addCrystal(-12.2, -18.5, 1.35);
-      addCrystal(12.2, -20.5, 1.0);
-      addCrystal(12.4, 4.2, 1.1);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-        addCrystal(Math.cos(ang) * 13.6, 24 + Math.sin(ang) * 13.6, 1.25);
-        addTorch(Math.cos(ang + 0.24) * 13.0, 24 + Math.sin(ang + 0.24) * 13.0);
-      }
-
-      // Relevo 3D interno da caverna: rochas salientes encostadas por fora + estalactites no teto (sem fechar passagem)
-      const rockGeo = new THREE.DodecahedronGeometry(1.15, 0);
-      const caveRockSpots = [
-        [-7.2, 2.2, -40], [7.2, 2.6, -40], [-7.0, 2.4, -36], [7.0, 2.0, -36],
-        [-5.4, 2.2, -30], [5.4, 2.5, -28], [-5.5, 2.0, -24], [5.5, 2.4, -24],
-        [-15.2, 2.6, -18.5], [15.4, 2.8, -19], [15.5, 2.4, -12], [15.5, 2.6, -5],
-        [4.5, 2.3, -10], [4.5, 2.5, -5], [-5.6, 2.4, 2], [-5.6, 2.2, 8],
-        [6.0, 2.5, 9], [15.2, 2.4, 2]
-      ];
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2;
-        const rx = Math.cos(ang) * 16.2;
-        const rz = 24 + Math.sin(ang) * 16.2;
-        if (rz < 11.5 && Math.abs(rx) < 5.5) continue;
-        caveRockSpots.push([rx, 2.8 + (i % 3) * 0.6, rz]);
-      }
-      const caveRocks = new THREE.InstancedMesh(rockGeo, wallMat, caveRockSpots.length);
-      const cd = new THREE.Object3D();
-      caveRockSpots.forEach(([rx, ry, rz], idx) => {
-        cd.position.set(rx, ry, rz);
-        cd.rotation.set(idx * 0.4, idx * 1.1, idx * 0.3);
-        cd.scale.set(1.1 + (idx % 3) * 0.25, 1.5 + (idx % 2) * 0.7, 1.0 + (idx % 3) * 0.2);
-        cd.updateMatrix();
-        caveRocks.setMatrixAt(idx, cd.matrix);
-      });
-      caveRocks.instanceMatrix.needsUpdate = true;
-      g.add(caveRocks);
-
-      // Estalactites no alto do labirinto e da arena (42 cones afilados, zero colisão)
-      const stalGeo = new THREE.ConeGeometry(0.45, 2.2, 5);
-      stalGeo.rotateX(Math.PI);
-      const stalMat = mat(0x526b96);
-      const stalSpots = [
-        [-2.8, -38], [2.8, -38], [-2.2, -31], [2.4, -27], [-8, -19], [2, -19], [9, -18],
-        [10.8, -12], [8.5, -6], [10.5, -1], [4, 2.5], [-2.5, 4], [-2, 8], [2, 8]
-      ];
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2;
-        const dist = 8.5 + (i % 3) * 2.2;
-        stalSpots.push([Math.cos(ang) * dist, 24 + Math.sin(ang) * dist]);
-      }
-      const stals = new THREE.InstancedMesh(stalGeo, stalMat, stalSpots.length);
-      stalSpots.forEach(([sx, sz], idx) => {
-        const sc = 0.7 + (idx % 3) * 0.35;
-        cd.position.set(sx, 6.2 - sc * 0.6, sz);
-        cd.rotation.set(0, idx * 0.8, 0);
-        cd.scale.set(sc, sc * 1.15, sc);
-        cd.updateMatrix();
-        stals.setMatrixAt(idx, cd.matrix);
-      });
-      stals.instanceMatrix.needsUpdate = true;
-      g.add(stals);
-
-      // Boca da caverna com arco de pedras 3D reais sobre fundo escuro (sem fechar passagem)
-      const caveMouthMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('caverna-pedra.webp', 2, 2.5),
-        normalMap: loadNormalTex('caverna-pedra-normal.webp', 2, 2.5),
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        color: 0x7b98c9,
-        gradientMap: toonGradient
-      });
-      const mouth = new THREE.Group();
-      mouth.position.set(0, 0, -222.2);
-      const mLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), caveMouthMat);
-      mLeft.position.set(-5.8, 4.6, 0);
-      const mRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), caveMouthMat);
-      mRight.position.set(5.8, 4.6, 0);
-      const mTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 4.0, 5.2), caveMouthMat);
-      mTop.position.set(0, 10.6, 0);
-      const mBack = new THREE.Mesh(new THREE.BoxGeometry(9.0, 9.0, 1.2), mat(0x0b0e18));
-      mBack.position.set(0, 4.5, -2.2);
-      mouth.add(mLeft, mRight, mTop, mBack);
-
-      // Arco de pedras/rochas salientes 3D em volta da boca da caverna
-      const archStoneGeo = new THREE.DodecahedronGeometry(1.35, 0);
-      const archStones = new THREE.InstancedMesh(archStoneGeo, caveMouthMat, 22);
-      for (let i = 0; i < 22; i++) {
-        const t = i / 21;
-        const ang = t * Math.PI;
-        const ax = Math.cos(ang) * (6.2 + (i % 2) * 0.6);
-        const ay = 1.6 + Math.sin(ang) * 7.8;
-        const az = 2.1 + (i % 2) * 0.45;
-        cd.position.set(ax, ay, az);
-        cd.rotation.set(i * 0.3, i * 0.9, i * 0.2);
-        cd.scale.set(1.15, 0.95 + (i % 3) * 0.2, 1.05);
-        cd.updateMatrix();
-        archStones.setMatrixAt(i, cd.matrix);
-      }
-      archStones.instanceMatrix.needsUpdate = true;
-      mouth.add(archStones);
-      villageGroup.add(mouth);
-
-      parent.add(g);
-    };
-    buildCaveGraybox(bossGroup);
-
-    // === ILUMINAÇÃO APROVADA: lanternas acesas (portal, praça, ponte, portas) + poucas PointLights reais ===
-    const buildLanterns = (overworldParent, caveParent) => {
-      const postMat = mat(0x2f2824);
-      const glassMat = new THREE.MeshBasicMaterial({ color: 0xffcf6e });
-      const haloMat = new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.22, depthWrite: false });
-      const lanternGroup = new THREE.Group();
-
-      const addLantern = (x, z, h = 2.6) => {
-        const y0 = terrainHeightAt(x, z);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, h, 6), postMat);
-        post.position.set(x, y0 + h * 0.5, z);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 6), postMat);
-        cap.position.set(x, y0 + h + 0.34, z);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.28), glassMat);
-        bulb.position.set(x, y0 + h + 0.10, z);
-        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), haloMat);
-        halo.position.set(x, y0 + h + 0.10, z);
-        lanternGroup.add(post, bulb, cap, halo);
-      };
-
-      // 4 na praça, 2 no portal, 2 na cabeceira da ponte, 6 junto às portas das casas
-      [[5.8, 5.8], [-5.8, 5.8], [5.8, -5.8], [-5.8, -5.8]].forEach(([x, z]) => addLantern(x, z, 2.5));
-      [[-3.1, -19.2], [3.1, -19.2]].forEach(([x, z]) => addLantern(x, z, 2.8));
-      [[-3.4, -22.8], [3.4, -22.8]].forEach(([x, z]) => addLantern(x, z, 2.3));
-      [[-2.8, 12.2], [2.8, 12.2], [-11.5, 5.8], [-11.5, -6.2], [11.5, 5.8], [9.6, -8.6]].forEach(([x, z]) => addLantern(x, z, 2.2));
-
-      // Apenas 3 luzes pontuais reais na vila (zero sombra, raio curto — leve no celular!)
-      const pPlaza = new THREE.PointLight(0xffb85c, 2.4, 18, 1.6);
-      pPlaza.position.set(0, 3.4, 0);
-      const pGate = new THREE.PointLight(0xffaa4c, 2.6, 18, 1.6);
-      pGate.position.set(0, 3.8, -20.2);
-      const pBakery = new THREE.PointLight(0xffb85c, 2.0, 15, 1.6);
-      pBakery.position.set(0, 3.0, 12.2);
-      lanternGroup.add(pPlaza, pGate, pBakery);
-      overworldParent.add(lanternGroup);
-
-      // 2 luzes pontuais frias reais dentro da caverna (labirinto + Arena do Troll)
-      const cMaze = new THREE.PointLight(0x67e8f9, 2.8, 22, 1.5);
-      cMaze.position.set(10, 4.0, -18);
-      const cArena = new THREE.PointLight(0x7dd3fc, 3.4, 30, 1.3);
-      cArena.position.set(0, 5.5, 24);
-      caveParent.add(cMaze, cArena);
-    };
-    buildLanterns(villageGroup, bossGroup);
-
-    const bSparks = createAmbientParticles(bossGroup, 110, 24, 12, 0x7dd3fc, 0.30);
-    bSparks.position.set(0, 0, -6);
-
-    // --- CARREGADOR DOS 10 ASSETS 3D REAIS DE AMBIENTAÇÃO (./assets/env/*.glb) ---
-    const ENV_PATHS = {
-      casa:      './assets/env/env-casa.glb',
-      moinho:    './assets/env/env-moinho.glb',
-      fonte:     './assets/env/env-fonte.glb',
-      barraca:   './assets/env/env-barraca.glb',
-      arvore:    './assets/env/env-arvore.glb',
-      ponte:     './assets/env/env-ponte.glb',
-      rocha:     './assets/env/env-rocha.glb',
-      portal:    './assets/env/env-portal-caverna.glb',
-      pilar:     './assets/env/env-pilar-dungeon.glb',
-      cristal:   './assets/env/env-cristal-gelo.glb'
-    };
-
-    // Converte materiais de cenário para cel-shading anime mantendo a textura pintada WebP
-    const stylizeEnvClone = (root, { tintHex = null, leafTintHex = null, emissiveBoost = 1.0 } = {}) => {
-      root.traverse((obj) => {
-        if (!obj.isMesh) return;
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-        const srcMat = obj.material;
-        if (!srcMat) return;
-        const isEmissive = srcMat.emissive && (srcMat.emissive.r + srcMat.emissive.g + srcMat.emissive.b > 0.12);
-        if (isEmissive) {
-          const emCol = srcMat.emissive.clone().multiplyScalar(Math.min(1.4, emissiveBoost));
-          obj.material = new THREE.MeshBasicMaterial({ color: emCol, map: srcMat.map || null });
-          return;
-        }
-        const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
-        if (tintHex !== null) col.multiply(new THREE.Color(tintHex));
-        if (leafTintHex !== null && (obj.name.startsWith('Canopy') || srcMat.name.includes('Leaves'))) {
-          col.setHex(leafTintHex);
-        }
-        obj.material = new THREE.MeshToonMaterial({
-          color: col,
-          map: srcMat.map || null,
-          gradientMap: toonGradient
-        });
-      });
-    };
-
-    const placeEnv = (templates, key, parent, x, z, rotY = 0, scale = 1, opts = {}) => {
-      const tpl = templates[key];
-      if (!tpl) return null;
-      const clone = tpl.clone(true);
-      clone.scale.setScalar(scale);
-      const baseY = (parent === villageGroup && opts.y === undefined) ? terrainHeightAt(x, z) : (opts.y ?? 0);
-      clone.position.set(x, baseY, z);
-      clone.rotation.y = rotY;
-      stylizeEnvClone(clone, opts);
-      parent.add(clone);
-      return clone;
-    };
-
-    const loadEnvironmentAssets = () => {
-      const entries = Object.entries(ENV_PATHS);
-      const templates = {};
-      let remaining = entries.length;
-
-      const populateWorld = () => {
-        // === OVERWORLD: VILA DA PADARIA (praça central livre + casas em fileiras viradas para a rua) ===
-        const fonteObj = placeEnv(templates, 'fonte', villageGroup, 0, 0, 0, 1.0);
-        if (fonteObj) dynamicProps.crystal = fonteObj.getObjectByName('Crystal') || null;
-
-        // Materiais HoaKit + normais suaves compartilhados por TODAS as casas (com relevo 3D real)
-        const houseWoodMat = new THREE.MeshToonMaterial({
-          map: loadAlbedoTex('casa-madeira.webp', 2, 2),
-          normalMap: loadNormalTex('casa-madeira-normal.webp', 2, 2),
-          normalScale: new THREE.Vector2(0.65, 0.65),
-          color: 0xdcc0a0,
-          gradientMap: toonGradient
-        });
-        const houseStoneMat = new THREE.MeshToonMaterial({
-          map: loadAlbedoTex('muro-pedra.webp', 2, 2),
-          normalMap: loadNormalTex('muro-pedra-normal.webp', 2, 2),
-          normalScale: new THREE.Vector2(0.75, 0.75),
-          color: 0xdcd3c6,
-          gradientMap: toonGradient
-        });
-        const litWindowMat = new THREE.MeshBasicMaterial({ color: 0xffd97d });
-        const dressHouse = (obj, plasterHex = 0xf4ead8, roofHex = 0xd97d6c) => {
-          if (!obj) return;
-          const pMat = new THREE.MeshToonMaterial({
-            map: loadAlbedoTex('casa-parede.webp', 2, 2),
-            normalMap: loadNormalTex('casa-parede-normal.webp', 2, 2),
-            normalScale: new THREE.Vector2(0.45, 0.45),
-            color: plasterHex,
-            gradientMap: toonGradient
-          });
-          const rMat = new THREE.MeshToonMaterial({
-            map: loadAlbedoTex('casa-telha.webp', 3, 2),
-            normalMap: loadNormalTex('casa-telha-normal.webp', 3, 2),
-            normalScale: new THREE.Vector2(0.85, 0.85),
-            color: roofHex,
-            gradientMap: toonGradient
-          });
-          obj.traverse((m) => {
-            if (!m.isMesh) return;
-            const n = m.name || '';
-            if (n.startsWith('Walls')) m.material = pMat;
-            else if (n.startsWith('Roof') || n.startsWith('DoorAwning')) m.material = rMat;
-            else if (n.startsWith('WinGlass') || n.startsWith('SideWinG')) m.material = litWindowMat;
-            else if (n.startsWith('Beam') || n.startsWith('Door') || n.startsWith('Post') || n.startsWith('Ridge') || n.startsWith('WinFrame') || n.startsWith('SideWinF') || n.startsWith('FlowerBox')) m.material = houseWoodMat;
-            else if (n.startsWith('Base') || n.startsWith('Step') || n.startsWith('Chimney')) m.material = houseStoneMat;
-          });
-          // Relevo 3D adicional: vigas frontais salientes, fileiras de telhas escalonadas e chaminé em blocos
-          const relief = new THREE.Group();
-          for (const bx of [-2.05, 0, 2.05]) {
-            const beam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.3, 0.16), houseWoodMat);
-            beam.position.set(bx, 1.85, 1.98);
-            relief.add(beam);
-          }
-          for (let row = 0; row < 4; row++) {
-            const t = row / 3;
-            for (const side of [-1, 1]) {
-              const strip = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.14, 0.34), rMat);
-              strip.position.set(0, 3.25 + t * 1.45, side * (2.15 - t * 1.55));
-              strip.rotation.x = side * 0.68;
-              relief.add(strip);
-            }
-          }
-          const chimCap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.25, 0.95), houseStoneMat);
-          chimCap.position.set(1.4, 5.1, -0.8);
-          relief.add(chimCap);
-          obj.add(relief);
-        };
-
-        // Fileira Norte (viradas para a praça / sul)
-        dressHouse(placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10), 0xf6ede0, 0xffc6b8);
-        dressHouse(placeEnv(templates, 'casa', villageGroup, -12.5, 14.5, Math.PI, 0.94), 0xffe4ec, 0xe88f88);
-        dressHouse(placeEnv(templates, 'casa', villageGroup, 12.5, 14.5, Math.PI, 0.94), 0xdcecff, 0xc77d88);
-        // Fileira Oeste (viradas para o leste / rua principal)
-        dressHouse(placeEnv(templates, 'casa', villageGroup, -14.5, 3.5, Math.PI * 0.5, 0.98), 0xffe6ee, 0xd8887a);
-        dressHouse(placeEnv(templates, 'casa', villageGroup, -14.5, -8.5, Math.PI * 0.5, 0.92), 0xfff3c8, 0xd8887a);
-        // Fileira Leste (viradas para o oeste / rua principal) + mercado no canto sudeste
-        dressHouse(placeEnv(templates, 'casa', villageGroup, 14.5, 3.5, -Math.PI * 0.5, 0.95), 0xdcecff, 0xc87d76);
-        placeEnv(templates, 'barraca', villageGroup, 12.5, -8.5, -Math.PI * 0.5, 1.05);
-
-        // GRAYBOX: props simples do mercado no canto sudeste (caixotes e barris sem bloquear o caminho)
-        const marketProps = new THREE.Group();
-        const crateMat = mat(0x9a6d43);
-        const barrelMat = mat(0x7c5330);
-        const crate1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 1.1), crateMat);
-        crate1.position.set(16.2, 0.475, -10.8); crate1.castShadow = true;
-        const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), crateMat);
-        crate2.position.set(16.0, 0.425, -9.4); crate2.rotation.y = 0.4; crate2.castShadow = true;
-        const barrel1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1.15, 8), barrelMat);
-        barrel1.position.set(15.2, 0.575, -12.0); barrel1.castShadow = true;
-        const crate3 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.0), crateMat);
-        crate3.position.set(10.8, 0.45, -13.2); crate3.rotation.y = 0.25; crate3.castShadow = true;
-        marketProps.add(crate1, crate2, barrel1, crate3);
-        villageGroup.add(marketProps);
-
-        // Vila da Padaria: estruturas originais preservadas; vegetação/rochas vêm do pack Quaternius CC0
-        // === PONTE ARQUEADA LIGANDO VILA ↔ VALE (sem teletransporte!) ===
-        placeEnv(templates, 'ponte', villageGroup, 0, -29, 0, 1.12, { y: -0.06 });
-
-        // === OVERWORLD: VALE DO CÓRREGO ===
-        const millObj = placeEnv(templates, 'moinho', villageGroup, -16, -42, Math.PI * 0.25, 1.08);
-        if (millObj) dynamicProps.blades = millObj.getObjectByName('Blades') || null;
-        dressHouse(placeEnv(templates, 'casa', villageGroup, 18, -46, -Math.PI * 0.55, 0.96), 0xffe8cc, 0xd8887a);
-
-        // === ENTRADA DA CAVERNA (ÚNICO teletransporte do Overworld, saída da floresta ~186u!) ===
-        placeEnv(templates, 'portal', villageGroup, 0, -221.5, 0, 1.18);
-        placeEnv(templates, 'rocha', villageGroup, -7.2, -222.5, 0.4, 2.2, { tintHex: 0x5c6485 });
-        placeEnv(templates, 'rocha', villageGroup,  7.2, -222.5, 2.1, 2.2, { tintHex: 0x5c6485 });
-        placeEnv(templates, 'cristal', villageGroup, -4.6, -219.2, 0.6, 0.85);
-        placeEnv(templates, 'cristal', villageGroup,  4.6, -219.2, -0.5, 0.85);
-
-        // === DUNGEON DE GELO (portais e referências sobre o labirinto GRAYBOX) ===
-        placeEnv(templates, 'portal', bossGroup, 0, -43.2, 0, 0.92);
-        placeEnv(templates, 'portal', bossGroup, 0, 6.2, 0, 1.25);
-      };
-
-      entries.forEach(([key, url]) => {
-        gltfLoader.load(
-          url,
-          (gltf) => {
-            templates[key] = gltf.scene;
-            remaining -= 1;
-            if (remaining === 0) populateWorld();
-          },
-          undefined,
-          (err) => {
-            console.warn(`Falha ao carregar asset de ambiente ${url}:`, err);
-            remaining -= 1;
-            if (remaining === 0) populateWorld();
-          }
-        );
-      });
-    };
-    loadEnvironmentAssets();
-
-    // --- VEGETAÇÃO E NATUREZA ESTILIZADA (Quaternius Stylized Nature MegaKit, CC0) ---
-    const NATURE_PATHS = {
-      frondosa:     './assets/natureza/arvore-frondosa.glb',
-      pinheiro:     './assets/natureza/arvore-pinheiro.glb',
-      torcida:      './assets/natureza/arvore-torcida.glb',
-      arbusto:      './assets/natureza/arbusto.glb',
-      arbustoFlor:  './assets/natureza/arbusto-flores.glb',
-      grama:        './assets/natureza/grama.glb',
-      flor:         './assets/natureza/flor.glb',
-      pedraGrande:  './assets/natureza/pedra-grande.glb',
-      pedraMedia:   './assets/natureza/pedra-media.glb',
-      cogumelo:     './assets/natureza/cogumelo.glb'
-    };
-
-    const natureShaderUniforms = {
-      uTime: { value: 0 },
-      uCameraPos: { value: new THREE.Vector3() }
-    };
-
-    // Converte material do pack Quaternius para cel-shading 4 faixas + rim light golden hour
-    // e, na grama, adiciona vento suave e fade por distância direto na GPU.
-    const stylizeNatureMaterial = (origMat, { isGrass = false, rimColor = 0xffdfa8, rimStrength = 0.28 } = {}) => {
-      const matName = origMat?.name || '';
-      const isFoliage = /Leaves|Flowers|Grass/i.test(matName) || isGrass;
-      const isBark = /Bark/i.test(matName);
-      const useAlphaMask = isFoliage && !isGrass;
-
-      const baseColor = new THREE.Color(isFoliage ? 0xffffff : isBark ? 0xe6ccb5 : 0xffffff);
-      const toonMat = new THREE.MeshToonMaterial({
-        color: baseColor,
-        map: origMat?.map || null,
-        gradientMap: toonGradient,
-        alphaTest: useAlphaMask ? 0.42 : 0,
-        transparent: false,
-        side: isFoliage ? THREE.DoubleSide : THREE.FrontSide
-      });
-
-      const cacheKey = isGrass ? 'nature-toon-grass-v1' : (isFoliage ? 'nature-toon-foliage-v1' : 'nature-toon-solid-v1');
-      toonMat.customProgramCacheKey = () => cacheKey;
-      toonMat.onBeforeCompile = (shader) => {
-        shader.uniforms.uRimColor = { value: new THREE.Color(rimColor) };
-        shader.uniforms.uRimStrength = { value: rimStrength };
-        if (isGrass) {
-          shader.uniforms.uTime = natureShaderUniforms.uTime;
-          shader.uniforms.uCameraPos = natureShaderUniforms.uCameraPos;
-          shader.vertexShader = shader.vertexShader.replace(
-            'void main() {',
-            'uniform float uTime;\nuniform vec3 uCameraPos;\nvoid main() {'
-          );
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-            #ifdef USE_INSTANCING
-              vec4 instOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-              float instDist = distance(uCameraPos, instOrigin.xyz);
-              float distFade = 1.0 - smoothstep(28.0, 46.0, instDist);
-              float hWeight = clamp(position.y, 0.0, 1.35);
-              float sway = sin(uTime * 1.9 + instOrigin.x * 0.48 + instOrigin.z * 0.37) * 0.13 * hWeight;
-              transformed.x += sway;
-              transformed.z += sway * 0.55;
-              transformed *= distFade;
-            #endif`
-          );
-        }
-        shader.fragmentShader = shader.fragmentShader.replace(
-          'void main() {',
-          'uniform vec3 uRimColor;\nuniform float uRimStrength;\nvoid main() {'
-        );
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `float nRim = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0);
-          nRim = smoothstep(0.60, 0.94, nRim);
-          gl_FragColor.rgb += uRimColor * nRim * uRimStrength;
-          #include <dithering_fragment>`
-        );
-      };
-      return { toonMat, isFoliage, isBark };
-    };
-
-    // Cria outline inverted-hull leve compatível com InstancedMesh (somente troncos/pedras/cogumelos)
-    const createInstancedOutlineMat = (width = 0.032) => {
-      const outMat = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
-      outMat.customProgramCacheKey = () => `nature-outline-inst-${width}`;
-      outMat.onBeforeCompile = (shader) => {
-        shader.uniforms.uOutlineWidth = { value: width };
-        shader.vertexShader = shader.vertexShader.replace(
-          'void main() {',
-          'attribute vec3 aSmoothNormal;\nuniform float uOutlineWidth;\nvoid main() {'
-        );
-        shader.vertexShader = shader.vertexShader.replace(
+      const grassMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      grassMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = mapUniforms.uTime;
+        shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          transformed += normalize(aSmoothNormal) * uOutlineWidth;`
+           #ifdef USE_INSTANCING
+             vec4 ipos = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+             float sway = sin(uTime * 1.9 + ipos.x * 0.55 + ipos.z * 0.42) * 0.09;
+             transformed.x += sway * position.y * position.y;
+             transformed.z += sway * 0.55 * position.y * position.y;
+           #endif`
         );
       };
-      return outMat;
+      const grass = new THREE.InstancedMesh(blade, grassMat, COUNT);
+      const tones = [0x57b84a, 0x6fc453, 0x4aa843, 0x86d45e, 0x3f9e4d];
+      let placed = 0, attempts = 0;
+      while (placed < COUNT && attempts < COUNT * 6) {
+        attempts++;
+        const roll = rand();
+        let x, z;
+        if (roll < 0.22) { // gramados da vila
+          x = randRange(-23.5, 23.5); z = randRange(-20.5, 24.5);
+          if (Math.hypot(x, z - 2) < 10 || Math.abs(x) < 4 || Math.abs(z - 2) < 3.6) continue;
+        } else { // campinas da floresta perto da trilha (grade apertada)
+          const seg = MAIN_TRAIL[Math.floor(rand() * (MAIN_TRAIL.length - 1))];
+          const t = rand();
+          const px = seg[0], pz = seg[1];
+          x = px + randRange(-24, 24); z = pz + randRange(-16, 16) - t * 30;
+          if (z > -40 || z < -218 || Math.abs(x) > 56) continue;
+          const d = distToTrails(x, z);
+          if (d < 2.7 || d > 26) continue;
+        }
+        const h = randRange(0.15, 0.32); // 15-32 cm: cobre só os pés
+        dummy.position.set(x, terrainHeightAt(x, z) - 0.02, z);
+        dummy.rotation.set(randRange(-0.14, 0.14), rand() * Math.PI, randRange(-0.14, 0.14));
+        dummy.scale.set(randRange(0.9, 1.5), h, 1);
+        dummy.updateMatrix();
+        grass.setMatrixAt(placed, dummy.matrix);
+        grass.setColorAt(placed, tmpColor.setHex(tones[Math.floor(rand() * tones.length)]));
+        placed++;
+      }
+      grass.count = placed;
+      grass.instanceMatrix.needsUpdate = true;
+      if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+      grass.frustumCulled = false;
+      villageGroup.add(grass);
     };
+    buildGrass();
 
-    // Gera 1 InstancedMesh por sub-mesh do GLB, reusando geometria e material para ótimo FPS mobile
-    const createInstancedNature = (template, parent, items, { castShadow = true, receiveShadow = true, isGrass = false, outlineSolid = false, outlineWidth = 0.032 } = {}) => {
-      if (!template || !items.length) return [];
-      template.updateMatrixWorld(true);
-      const dummy = new THREE.Object3D();
-      const matTemp = new THREE.Matrix4();
-      const colorTemp = new THREE.Color();
-      const created = [];
+    // Partículas ambientes novas (pétalas na vila, folhas na floresta, faíscas na caverna)
+    const vPetals = createAmbientParticles(villageGroup, 90, 24, 9, 0xffb3d9, 0.26);
+    vPetals.position.set(0, 0, 2);
+    const fLeaves = createAmbientParticles(farmGroup, 90, 34, 10, 0xfef08a, 0.24);
+    farmGroup.position.set(0, 0, -120);
+    const bSparks = createAmbientParticles(bossGroup, 110, 22, 11, 0x7dd3fc, 0.28);
+    bSparks.position.set(0, 0, -8);
 
-      template.traverse((obj) => {
-        if (!obj.isMesh || !obj.geometry) return;
-        const geo = obj.geometry;
-        const origMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        const { toonMat, isFoliage, isBark } = stylizeNatureMaterial(origMat, { isGrass });
+    // --- Caverna nova (bossGroup): paredes de pedra, tochas, cristais, arena ---
+    const buildCave = () => {
+      const floorGeo = new THREE.PlaneGeometry(46, 96, 24, 48);
+      floorGeo.rotateX(-Math.PI / 2);
+      const fp = floorGeo.attributes.position;
+      const fColors = new Float32Array(fp.count * 3);
+      const cA = new THREE.Color(0x3d4560), cB = new THREE.Color(0x55607e), fc = new THREE.Color();
+      for (let i = 0; i < fp.count; i++) {
+        const x = fp.getX(i), z = fp.getZ(i) - 6;
+        fp.setZ(i, z);
+        const n = 0.5 + 0.5 * Math.sin(x * 2.1 + z * 1.7) * Math.cos(z * 0.9);
+        fc.copy(cA).lerp(cB, n);
+        if (Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r) fc.lerp(new THREE.Color(0x6b5a7a), 0.45);
+        fColors[i * 3] = fc.r; fColors[i * 3 + 1] = fc.g; fColors[i * 3 + 2] = fc.b;
+      }
+      floorGeo.setAttribute('color', new THREE.BufferAttribute(fColors, 3));
+      floorGeo.computeVertexNormals();
+      const floor = new THREE.Mesh(floorGeo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient }));
+      floor.receiveShadow = true;
+      bossGroup.add(floor);
 
-        const inst = new THREE.InstancedMesh(geo, toonMat, items.length);
-        inst.castShadow = castShadow && !isGrass;
-        inst.receiveShadow = receiveShadow;
-
-        let outInst = null;
-        if (outlineSolid && !isFoliage) {
-          ensureSmoothOutlineNormals(geo);
-          outInst = new THREE.InstancedMesh(geo, createInstancedOutlineMat(isBark ? 0.018 : outlineWidth), items.length);
-          outInst.castShadow = false;
-          outInst.receiveShadow = false;
+      // Paredes: blocos de pedra ao longo das bordas de cada sala/corredor,
+      // pulando onde outra sala encosta (sem parede invisível nas junções)
+      const insideAnyRect = (x, z, pad) => CAVE_RECTS.some((r) =>
+        x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad)
+        || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + pad;
+      const wallBlock = (x, z, ry) => {
+        for (let course = 0; course < 5; course++) {
+          B(caveBoxes, x + randRange(-0.05, 0.05), 0.55 + course * 1.08, z + randRange(-0.05, 0.05),
+            1.55, 1.04, 1.5, [0x4a5268, 0x55607a, 0x424a60][Math.floor(rand() * 3)], ry);
         }
-
-        const localMat = obj.matrixWorld.clone();
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i];
-          const baseY = (parent === villageGroup && it.y === undefined) ? terrainHeightAt(it.x, it.z) : (it.y ?? 0);
-          dummy.position.set(it.x, baseY, it.z);
-          dummy.rotation.set(it.rotX ?? 0, it.rotY ?? 0, it.rotZ ?? 0);
-          dummy.scale.setScalar(it.scale ?? 1);
-          dummy.updateMatrix();
-          matTemp.multiplyMatrices(dummy.matrix, localMat);
-          inst.setMatrixAt(i, matTemp);
-          if (outInst) outInst.setMatrixAt(i, matTemp);
-          if (it.tint != null && (!isBark || it.tintBark)) {
-            colorTemp.setHex(it.tint);
-            inst.setColorAt(i, colorTemp);
-          } else if (it.tint != null) {
-            colorTemp.setHex(0xffffff);
-            inst.setColorAt(i, colorTemp);
-          }
+      };
+      for (const r of CAVE_RECTS) {
+        for (let x = r.minX; x <= r.maxX; x += 1.55) {
+          if (!insideAnyRect(x, r.minZ - 1.6, -0.4)) wallBlock(x, r.minZ - 0.75, 0);
+          if (!insideAnyRect(x, r.maxZ + 1.6, -0.4)) wallBlock(x, r.maxZ + 0.75, 0);
         }
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        parent.add(inst);
-        created.push(inst);
-
-        if (outInst) {
-          outInst.instanceMatrix.needsUpdate = true;
-          parent.add(outInst);
-          created.push(outInst);
+        for (let z = r.minZ; z <= r.maxZ; z += 1.55) {
+          if (!insideAnyRect(r.minX - 1.6, z, -0.4)) wallBlock(r.minX - 0.75, z, Math.PI / 2);
+          if (!insideAnyRect(r.maxX + 1.6, z, -0.4)) wallBlock(r.maxX + 0.75, z, Math.PI / 2);
         }
-      });
-      return created;
+      }
+      // Anel de pedras da arena (abertura voltada para a entrada, sul)
+      for (let i = 0; i < 44; i++) {
+        const ang = (i / 44) * Math.PI * 2;
+        const x = ARENA.x + Math.cos(ang) * (ARENA.r + 0.8);
+        const z = ARENA.z + Math.sin(ang) * (ARENA.r + 0.8);
+        if (z < ARENA.z - ARENA.r + 3.5 && Math.abs(x) < 4.6) continue;
+        wallBlock(x, z, -ang);
+      }
+      // Estalactites e estalagmites
+      for (let i = 0; i < 130; i++) {
+        const r = CAVE_RECTS[Math.floor(rand() * CAVE_RECTS.length)];
+        const x = randRange(r.minX + 0.6, r.maxX - 0.6), z = randRange(r.minZ + 0.6, r.maxZ - 0.6);
+        const h = randRange(1.4, 3.2);
+        caveCones.push({ x, y: 7.6 - h / 2, z, sx: randRange(0.7, 1.4), sy: h, sz: randRange(0.7, 1.4), c: 0x5a6480, rx: Math.PI });
+        if (rand() < 0.4) {
+          caveCones.push({ x: x + randRange(-1, 1), y: h * 0.22, z: z + randRange(-1, 1), sx: 0.9, sy: h * 0.45, sz: 0.9, c: 0x4a5268 });
+        }
+      }
+      // Teto escuro sobre salas/corredores e arena
+      for (const r of CAVE_RECTS) {
+        B(caveBoxes, (r.minX + r.maxX) / 2, 7.9, (r.minZ + r.maxZ) / 2,
+          r.maxX - r.minX + 3, 0.8, r.maxZ - r.minZ + 3, 0x232838);
+      }
+      caveBoxes.push({ x: ARENA.x, y: 9.4, z: ARENA.z, sx: (ARENA.r + 2) * 2, sy: 0.8, sz: (ARENA.r + 2) * 2, c: 0x1d2133 });
+      // Cristais de gelo brilhantes (nicho oeste + espalhados)
+      const crystalAt = (x, z, s) => {
+        caveCones.push({ x, y: 0.95 * s, z, sx: 1.0 * s, sy: 1.9 * s, sz: 1.0 * s, c: 0x67e8f9, rz: randRange(-0.22, 0.22) });
+        caveGlow.push({ x, y: 1.9 * s, z, s: 0.45 * s, c: 0x9beaff });
+      };
+      crystalAt(-10.5, -20.5, 1.5); crystalAt(-8.5, -19, 1.0); crystalAt(-12, -18.5, 0.8);
+      crystalAt(11.5, -11, 1.1); crystalAt(-2.5, -30, 0.9); crystalAt(12.5, 26, 1.2);
+      crystalAt(-12.5, 30, 1.0); crystalAt(3, -40.5, 0.9);
+      // Tochas com chama acesa + poucas luzes reais
+      const torchAt = (x, z, withLight) => {
+        B(caveBoxes, x, 1.15, z, 0.16, 2.3, 0.16, 0x5c3a24);
+        caveGlow.push({ x, y: 2.55, z, s: 0.62, c: 0xffa845 });
+        caveGlow.push({ x, y: 2.85, z, s: 0.36, c: 0xffd98a });
+        if (withLight) {
+          const l = new THREE.PointLight(0xff9a4d, 22, 16, 1.8);
+          l.position.set(x, 2.7, z);
+          bossGroup.add(l);
+        }
+      };
+      torchAt(-4.5, -38, true); torchAt(4.5, -38, false);
+      torchAt(12.5, -20.5, true); torchAt(-12.5, -20.5, false);
+      torchAt(10.5, -8, false); torchAt(0, -2.5, true);
+      torchAt(-11, 18, false); torchAt(11, 18, false);
+      torchAt(-11, 34, true); torchAt(11, 34, false);
+      const caveLight = new THREE.PointLight(0x7dd3fc, 20, 24, 1.8);
+      caveLight.position.set(0, 5, -20);
+      bossGroup.add(caveLight);
     };
+    buildCave();
 
-    const loadNatureAssets = () => {
-      const entries = Object.entries(NATURE_PATHS);
-      const templates = {};
-      let remaining = entries.length;
+    // Fecha as instâncias do cenário novo
+    buildInstanced(boxGeo, overBoxes, toonMat(), villageGroup);
+    buildInstanced(cylGeo, overCyls, toonMat(), villageGroup);
+    buildInstanced(coneGeo, overCones, toonMat(), villageGroup);
+    buildInstanced(blobGeo, overBlobs, toonMat(), villageGroup);
+    buildInstanced(prismGeo, overPrisms, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, side: THREE.DoubleSide }), villageGroup);
+    buildInstanced(sphereGeo, overGlow, new THREE.MeshBasicMaterial({ color: 0xffffff }), villageGroup, false);
+    buildInstanced(boxGeo, caveBoxes, toonMat(), bossGroup);
+    buildInstanced(coneGeo, caveCones, toonMat(), bossGroup);
+    buildInstanced(blobGeo, caveBlobs, toonMat(), bossGroup);
+    buildInstanced(sphereGeo, caveGlow, new THREE.MeshBasicMaterial({ color: 0xffffff }), bossGroup, false);
 
-      // Gerador pseudoaleatório determinístico para evitar vegetação mudando a cada refresh
-      let seed = 42071;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-
-      const isBlockedSpot = (x, z, extraPad = 0) => {
-        // Praça da fonte, estrada central, ponte, córrego e entrada da caverna
-        if (Math.hypot(x, z) < 6.4 + extraPad) return true;
-        if (Math.abs(x) < 4.5 + extraPad && z <= 13 && z >= -92) return true;
-        if (z < -23.5 - extraPad && z > -34.5 + extraPad) return true;
-        if (Math.abs(x) < 6.8 + extraPad && z < -84) return true;
-        // Área central dos monstros no vale (mantém o combate livre)
-        if (Math.abs(x) < 9.5 + extraPad && z < -39 && z > -84) return true;
-        // Construções, portal e NPCs (mantém praça, ruas e portal livres)
-        const keepClear = [
-          [0, 15.5, 4.4], [-12.5, 14.5, 4.0], [12.5, 14.5, 4.0],
-          [-14.5, 3.5, 4.0], [-14.5, -8.5, 3.8], [14.5, 3.5, 4.0],
-          [12.5, -8.5, 3.5], [16, -10.5, 2.2], [-16, -42, 4.2], [18, -46, 4.1],
-          [-4.0, -21, 2.8], [4.0, -21, 2.8],
-          [0, -4.6, 2.0], [9.8, -8.5, 2.0], [-10.5, 3.5, 2.0], [0, 10.6, 2.0], [-3.5, -17.8, 2.0], [-5.6, -2.0, 2.0]
-        ];
-        for (const [cx, cz, cr] of keepClear) {
-          if (Math.hypot(x - cx, z - cz) < cr + extraPad) return true;
-        }
-        return false;
-      };
-
-      const populateNature = () => {
-        // === 1. ÁRVORES (3 tipos: frondosa, pinheiro e torcida) ===
-        const frondosaList = [
-          // Vila: cantos livres fora das fileiras de casas e do muro
-          { x: -18.5, z: -15.8, scale: 1.02, rotY: 2.6, tint: 0xffe0a8 },
-          { x:  18.5, z: -15.8, scale: 1.05, rotY: 0.9, tint: 0xffffff },
-          { x: -18.2, z:  18.0, scale: 0.98, rotY: 0.4, tint: 0xffd0e6 },
-          { x:  18.2, z:  18.0, scale: 0.98, rotY: 1.8, tint: 0xffd0e6 },
-          { x: -25.8, z:  12.0, scale: 1.15, rotY: 1.2, tint: 0xffd4ea },
-          { x:  25.8, z:  12.0, scale: 1.15, rotY: 3.1, tint: 0xffefc2 },
-          // Vale: agrupamentos laterais
-          { x: -12.0, z: -38.5, scale: 1.08, rotY: 0.5, tint: 0xffe6b3 },
-          { x:  12.5, z: -39.5, scale: 1.12, rotY: 2.1, tint: 0xffffff },
-          { x: -21.0, z: -55.0, scale: 1.25, rotY: 1.4, tint: 0xffffff },
-          { x:  21.5, z: -57.5, scale: 1.20, rotY: 4.0, tint: 0xdff7d4 },
-          { x: -16.5, z: -72.0, scale: 1.15, rotY: 3.3, tint: 0xffd4e8 },
-          { x:  16.5, z: -73.0, scale: 1.18, rotY: 0.7, tint: 0xdff7d4 }
-        ];
-        const pinheiroList = [
-          // Fundo denso da Vila e encostas do Vale (dá profundidade e esconde o horizonte plano)
-          { x: -23.5, z:  4.0, scale: 1.22, rotY: 0.3 }, { x:  23.5, z:  3.0, scale: 1.18, rotY: 1.4 },
-          { x: -22.5, z: 11.5, scale: 1.08, rotY: 2.2 }, { x:  22.5, z: 10.5, scale: 1.15, rotY: 0.8 },
-          { x: -15.5, z: 22.5, scale: 1.28, rotY: 1.7 }, { x:  15.5, z: 22.5, scale: 1.25, rotY: 3.5 },
-          { x:  -5.5, z: 24.0, scale: 1.32, rotY: 0.9 }, { x:   5.5, z: 24.0, scale: 1.30, rotY: 2.6 },
-          { x: -24.5, z: -43.0, scale: 1.28, rotY: 1.1 }, { x:  25.0, z: -41.0, scale: 1.32, rotY: 2.8 },
-          { x: -26.0, z: -63.0, scale: 1.35, rotY: 0.4 }, { x:  26.0, z: -64.0, scale: 1.30, rotY: 1.9 },
-          { x: -23.0, z: -79.0, scale: 1.22, rotY: 3.1 }, { x:  22.5, z: -78.0, scale: 1.24, rotY: 0.6 },
-          { x: -12.0, z: -85.0, scale: 1.08, rotY: 1.5 }, { x:  12.0, z: -85.0, scale: 1.12, rotY: 2.9 },
-          { x: -15.5, z: -93.0, scale: 1.40, rotY: 0.2 }, { x:  15.5, z: -93.0, scale: 1.38, rotY: 2.3 }
-        ];
-        // A árvore torcida original tem ~16.7m de altura; escala ~0.44 a deixa com ~7.3m harmônicos
-        const torcidaList = [
-          { x: -26.5, z: -19.5, scale: 0.44, rotY: 0.8, tint: 0xd9f2d0 },
-          { x:  26.5, z: -19.5, scale: 0.42, rotY: 2.5, tint: 0xffd6e6 },
-          { x: -22.8, z: -36.8, scale: 0.46, rotY: 1.2, tint: 0xd2ebd0 },
-          { x:  22.5, z: -50.5, scale: 0.45, rotY: 3.7, tint: 0xe6f0d0 },
-          { x: -19.5, z: -64.5, scale: 0.48, rotY: 0.4, tint: 0xcbe8d4 },
-          { x:  19.0, z: -66.5, scale: 0.44, rotY: 2.1, tint: 0xcbe8d4 }
-        ];
-
-        // Floresta expandida: 32 árvores adicionais em posições fixas ao redor das campinas (instancing leve)
-        const forestRingSpots = [
-          [-26, -46], [28, -46], [-34, -64], [38, -68], [-44, -84], [46, -86],
-          [-48, -108], [44, -108], [-38, -124], [46, -128], [-48, -148], [48, -148],
-          [-46, -172], [44, -172], [-34, -190], [42, -194], [-22, -206], [24, -208],
-          [-18, -68], [14, -82], [-22, -118], [18, -138], [-18, -162], [18, -178],
-          [-54, -60], [54, -62], [-56, -126], [56, -126], [-54, -182], [54, -184],
-          [-18, -222], [18, -222]
-        ];
-        forestRingSpots.forEach(([fx, fz], i) => {
-          const item = { x: fx, z: fz, scale: i % 3 === 2 ? 0.44 : 1.08 + (i % 3) * 0.14, rotY: i * 1.17 };
-          if (i % 3 === 0) frondosaList.push(item);
-          else if (i % 3 === 1) pinheiroList.push(item);
-          else torcidaList.push(item);
-        });
-
-        createInstancedNature(templates.frondosa, villageGroup, frondosaList, { outlineSolid: true, outlineWidth: 0.036 });
-        createInstancedNature(templates.pinheiro, villageGroup, pinheiroList, { outlineSolid: true, outlineWidth: 0.034 });
-        createInstancedNature(templates.torcida,  villageGroup, torcidaList,  { castShadow: false, outlineSolid: true, outlineWidth: 0.032 });
-
-        // Colisão justa apenas nos troncos dentro da área caminhável
-        for (const t of [...frondosaList, ...pinheiroList, ...torcidaList]) {
-          if (Math.hypot(t.x, t.z) <= 20.5 || (t.z < -34 && t.z > -220 && Math.abs(t.x) <= 60.0)) {
-            overworldColliders.push({ x: t.x, z: t.z, r: 0.68 });
-          }
-        }
-
-        // === 2. PEDRAS (2 tipos: grande e média) nas margens do córrego e anel do vale ===
-        const pedraGrandeList = [
-          { x: -12.5, z: -26.0, scale: 1.25, rotY: 2.2 }, { x:  12.5, z: -25.2, scale: 1.18, rotY: 0.8 },
-          { x: -14.2, z: -33.5, scale: 1.32, rotY: 1.1 }, { x:  14.5, z: -33.0, scale: 1.22, rotY: 2.8 }
-        ];
-        const pedraMediaList = [
-          { x: -6.8, z: -25.4, scale: 0.82, rotY: 0.4 }, { x:  6.8, z: -25.4, scale: 0.88, rotY: 1.6 },
-          { x: -6.8, z: -33.2, scale: 0.85, rotY: 2.0 }, { x:  6.8, z: -33.0, scale: 0.80, rotY: 0.3 }
-        ];
-        // As antigas 16 pedras do vale pequeno (z=-62, raio 32) foram removidas para não cruzar as trilhas da floresta aberta de 186u
-        createInstancedNature(templates.pedraGrande, villageGroup, pedraGrandeList, { outlineSolid: true, outlineWidth: 0.032 });
-        createInstancedNature(templates.pedraMedia,  villageGroup, pedraMediaList,  { outlineSolid: true, outlineWidth: 0.030 });
-        for (const r of pedraGrandeList) {
-          if (r.z > -88 && Math.abs(r.x) < 28) overworldColliders.push({ x: r.x, z: r.z, r: 1.05 * r.scale });
-        }
-        for (const r of pedraMediaList) {
-          if (r.z > -88 && Math.abs(r.x) < 28) overworldColliders.push({ x: r.x, z: r.z, r: 0.85 * r.scale });
-        }
-
-        // === 3. ARBUSTOS (normal e florido, SEM colisão) ===
-        const arbustoList = [];
-        const arbustoFlorList = [];
-        const bushSpots = [
-          [-7.5, 11.5, 0.95], [7.5, 11.5, 0.95], [-10.5, -14.5, 1.02], [8.5, -14.8, 0.98],
-          [-18.0, -2.5, 1.05], [18.0, -2.5, 1.05], [-7.5, 18.2, 0.95], [7.5, 18.2, 0.95],
-          [-25.5, -14.5, 1.1], [25.5, -14.5, 1.1], [-10.5, -36.5, 1.0], [10.5, -36.5, 1.0],
-          [-19.5, -45.5, 1.2], [14.0, -49.5, 1.15], [-21.5, -60.5, 1.15], [21.5, -61.5, 1.2],
-          [-15.5, -77.5, 1.05], [15.5, -77.5, 1.05], [-9.2, -83.2, 0.95], [9.2, -83.2, 0.95]
-        ];
-        bushSpots.forEach(([bx, bz, sc], i) => {
-          const item = { x: bx, z: bz, y: -0.02, scale: sc * (0.85 + rand() * 0.25), rotY: rand() * Math.PI * 2 };
-          if (i % 2 === 0) arbustoFlorList.push(item);
-          else arbustoList.push(item);
-        });
-        createInstancedNature(templates.arbusto, villageGroup, arbustoList, { castShadow: false, receiveShadow: true });
-        createInstancedNature(templates.arbustoFlor, villageGroup, arbustoFlorList, { castShadow: false, receiveShadow: true });
-
-        // === 4. FLORES E COGUMELOS (SEM colisão; altura segue terrainHeightAt) ===
-        const florList = [];
-        const cogumeloList = [];
-        for (let i = 0; i < 64; i++) {
-          const inVillage = i < 36;
-          const x = inVillage ? (rand() * 2 - 1) * 19.5 : (rand() * 2 - 1) * 52.0;
-          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36 - rand() * 175;
-          if (isBlockedSpot(x, z, -0.4)) continue;
-          florList.push({ x, z, scale: 0.34 + rand() * 0.18, rotY: rand() * Math.PI * 2 });
-        }
-        [...frondosaList, ...torcidaList].forEach((t) => {
-          cogumeloList.push({
-            x: t.x + (rand() * 2 - 1) * 1.9,
-            z: t.z + (rand() * 2 - 1) * 1.9,
-            scale: 0.7 + rand() * 0.45,
-            rotY: rand() * Math.PI * 2
-          });
-        });
-        createInstancedNature(templates.flor, villageGroup, florList, { castShadow: false, receiveShadow: true });
-        createInstancedNature(templates.cogumelo, villageGroup, cogumeloList, { castShadow: false, receiveShadow: true, outlineSolid: true, outlineWidth: 0.018 });
-      };
-
-      // === GRAMA 3D APROVADA: 50.000 lâminas em 1 InstancedMesh (grade 0.22 + jitter, altura 0.15-0.32, largura 0.27-0.41) ===
-      const buildGrass3DField = (parent) => {
-        const COUNT = 50000;
-        const GRID = 0.22;
-        // Lâmina simples pontuda (5 vértices, 3 triângulos) — cobertura cheia e baixíssimo custo de GPU
-        const positions = new Float32Array([
-          -0.5, 0.0, 0.0,
-           0.5, 0.0, 0.0,
-          -0.32, 0.55, 0.02,
-           0.32, 0.55, 0.02,
-           0.0, 1.0, 0.06
-        ]);
-        const indices = [0, 1, 2, 1, 3, 2, 2, 3, 4];
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-
-        const grassMat = new THREE.MeshToonMaterial({
-          color: 0xffffff,
-          gradientMap: toonGradient,
-          side: THREE.DoubleSide
-        });
-        grassMat.customProgramCacheKey = () => 'grass-3d-50k-v1';
-        grassMat.onBeforeCompile = (shader) => {
-          shader.uniforms.uTime = natureShaderUniforms.uTime;
-          shader.uniforms.uCameraPos = natureShaderUniforms.uCameraPos;
-          shader.vertexShader = shader.vertexShader.replace(
-            'void main() {',
-            'uniform float uTime;\nuniform vec3 uCameraPos;\nvoid main() {'
-          );
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-            #ifdef USE_INSTANCING
-              vec4 gOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-              float gDist = distance(uCameraPos, gOrigin.xyz);
-              float gFade = 1.0 - smoothstep(28.0, 44.0, gDist);
-              float tip = clamp(position.y, 0.0, 1.0);
-              float sway = sin(uTime * 2.1 + gOrigin.x * 0.55 + gOrigin.z * 0.43) * 0.16 * tip * tip;
-              transformed.x += sway;
-              transformed.z += sway * 0.45;
-              transformed *= gFade;
-            #endif`
-          );
-        };
-
-        const mesh = new THREE.InstancedMesh(geo, grassMat, COUNT);
-        mesh.castShadow = false;
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-
-        const mArr = mesh.instanceMatrix.array;
-        const colorTemp = new THREE.Color();
-        const palette = [0x5ca63e, 0x6ab444, 0x78c24c, 0x4d9236, 0x82c454];
-        const houseBoxes = [
-          [0, 15.5, 4.1], [-12.5, 14.5, 3.8], [12.5, 14.5, 3.8],
-          [-14.5, 3.5, 3.8], [-14.5, -8.5, 3.6], [14.5, 3.5, 3.8],
-          [12.5, -8.5, 3.2], [-16, -42, 4.0], [18, -46, 3.9]
-        ];
-        const isGrassBlocked = (x, z) => {
-          if (z > -22.2 && Math.hypot(x, z) < 8.65) return true; // praça de lajes 3D
-          if (z > -34.6 && z < -23.4) return true;                // rio / ponte
-          if (z > -22.2 && Math.abs(x) < 3.1 && z < 13.5) return true; // rua principal da vila
-          if (z <= -34.6 && distToAnyTrail(x, z) < 2.85) return true;  // centro da trilha + 5 bifurcações
-          if (z < -216 && Math.abs(x) < 9.5) return true;         // boca da caverna
-          for (const [hx, hz, hr] of houseBoxes) {
-            if (Math.hypot(x - hx, z - hz) < hr) return true;
-          }
-          return false;
-        };
-
-        let seed = 77331;
-        const rand = () => {
-          seed = (seed * 1664525 + 1013904223) >>> 0;
-          return seed / 4294967296;
-        };
-
-        let idx = 0;
-        const writeBlade = (x, z) => {
-          const y = terrainHeightAt(x, z);
-          const w = 0.27 + rand() * 0.14; // largura base 0.27–0.41 (aprovado)
-          const h = 0.15 + rand() * 0.17; // altura 0.15–0.32 cobrindo os pés (aprovado)
-          const ang = rand() * Math.PI * 2;
-          const ca = Math.cos(ang), sa = Math.sin(ang);
-          const o = idx * 16;
-          mArr[o] = ca * w;  mArr[o + 1] = 0;  mArr[o + 2] = -sa * w; mArr[o + 3] = 0;
-          mArr[o + 4] = 0;   mArr[o + 5] = h;  mArr[o + 6] = 0;       mArr[o + 7] = 0;
-          mArr[o + 8] = sa * w; mArr[o + 9] = 0; mArr[o + 10] = ca * w; mArr[o + 11] = 0;
-          mArr[o + 12] = x;  mArr[o + 13] = y; mArr[o + 14] = z;      mArr[o + 15] = 1;
-          colorTemp.setHex(palette[Math.floor(rand() * palette.length)]);
-          mesh.setColorAt(idx, colorTemp);
-          idx++;
-        };
-
-        // 1. Vila murada inteira: grade densa 0.22 com jitter (cobertura junta, sem buraco careca!)
-        for (let x = -20.8; x <= 20.8 && idx < 25000; x += GRID) {
-          for (let z = -19.8; z <= 20.8 && idx < 25000; z += GRID) {
-            const jx = x + (rand() - 0.5) * 0.20;
-            const jz = z + (rand() - 0.5) * 0.20;
-            if (isGrassBlocked(jx, jz)) continue;
-            writeBlade(jx, jz);
-          }
-        }
-        // 2. Faixas laterais de TODA a trilha principal (~186u) e 5 bifurcações em grade densa 0.22
-        for (const poly of TRAIL_POLYLINES) {
-          for (let s = 0; s < poly.length - 1 && idx < 44000; s++) {
-            const [ax, az] = poly[s], [bx, bz] = poly[s + 1];
-            if (az > -34 && bz > -34) continue;
-            const len = Math.hypot(bx - ax, bz - az);
-            const dx = (bx - ax) / len, dz = (bz - az) / len;
-            const nx = -dz, nz = dx;
-            for (let t = 0; t <= len && idx < 44000; t += 0.34) {
-              const cx = ax + dx * t, cz = az + dz * t;
-              if (cz > -34.8) continue;
-              for (let off = 2.9; off <= 5.4 && idx < 44000; off += GRID * 1.15) {
-                for (const side of [-1, 1]) {
-                  if (idx >= 44000) break;
-                  const gx = cx + nx * side * off + (rand() - 0.5) * 0.20;
-                  const gz = cz + nz * side * off + (rand() - 0.5) * 0.20;
-                  if (isGrassBlocked(gx, gz)) continue;
-                  writeBlade(gx, gz);
-                }
-              }
-            }
-          }
-        }
-        // 3. Campinas da floresta completando exatamente 50.000 lâminas
-        let guard = 0;
-        while (idx < COUNT && guard < COUNT * 3) {
-          guard++;
-          const gx = (rand() * 2 - 1) * 58.0;
-          const gz = -35.5 - rand() * 182.0;
-          if (isGrassBlocked(gx, gz)) continue;
-          writeBlade(gx, gz);
-        }
-
-        mesh.count = idx;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        window.__grassCount = idx;
-        parent.add(mesh);
-      };
-      buildGrass3DField(villageGroup);
-
-      entries.forEach(([key, url]) => {
-        gltfLoader.load(
-          url,
-          (gltf) => {
-            templates[key] = gltf.scene;
-            remaining -= 1;
-            if (remaining === 0) populateNature();
-          },
-          undefined,
-          (err) => {
-            console.warn(`Falha ao carregar natureza ${url}:`, err);
-            remaining -= 1;
-            if (remaining === 0) populateNature();
-          }
-        );
-      });
-    };
-    loadNatureAssets();
-
-    // NPCs na Praça da Padaria (alinhados com as novas fileiras de casas e portal)
+    // NPCs reposicionados no mapa novo (praça, mercado e portal)
     villageNpcs.push(
       addNpcVisual(villageGroup, 'Mestre da Vila', 'quest', 0, -4.6, 0x2f68e0, 0xdbeafe, 0xfacc15, '#60a5fa'),
-      addNpcVisual(villageGroup, 'Mercadora', 'shop', 9.8, -8.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
-      addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -10.5, 3.5, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
-      addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 10.6, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
+      addNpcVisual(villageGroup, 'Mercadora', 'shop', 8.2, -6.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
+      addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -15.5, -1, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
+      addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 8.6, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
         'Os pães acabaram de sair! Siga reto pelo portal até a ponte da floresta.',
         'A Pousada na fileira oeste recupera todo seu HP e MP por 20 de ouro.'
       ]),
-      addNpcVisual(villageGroup, 'Guarda Lucas', 'villager', -3.5, -17.8, 0x475569, 0x1e293b, 0xcbd5e1, '#93c5fd', [
+      addNpcVisual(villageGroup, 'Guarda Lucas', 'villager', -3.5, -18.5, 0x475569, 0x1e293b, 0xcbd5e1, '#93c5fd', [
         'Este portal é a única saída da vila. Cruze a ponte e siga as placas na floresta!',
         'No fundo da floresta fica a boca da Caverna de Gelo.'
       ]),
@@ -4462,12 +3089,12 @@
     );
     loadMannequinNpcs();
 
-    // ÚNICO teletransporte entre mapas: entrada/saída da Caverna (Dungeon de Gelo)
+    // Portais entre floresta e caverna (coordenadas do mapa novo)
     portals.overworld.push(
-      addPortalVisual(villageGroup, 0, -219.5, 0xe879f9, 'Caverna de Gelo (Dungeon)', 'boss', 0, -39, 0)
+      addPortalVisual(villageGroup, 0, -218, 0xe879f9, 'Caverna de Gelo (Dungeon)', 'boss', 0, -39, 0)
     );
     portals.boss.push(
-      addPortalVisual(bossGroup, 0, -42.4, 0x34d399, 'Voltar à Floresta', 'overworld', 0, -212, 0)
+      addPortalVisual(bossGroup, 0, -41.5, 0x34d399, 'Voltar à Floresta', 'overworld', 0, -212, 0)
     );
 
     // =========================================================================
@@ -4620,22 +3247,22 @@
     };
 
     // Inimigos espalhados pelas campinas da floresta aberta (~186u) e pelo desvio Sudoeste
-    createEnemy('slime', 'overworld', -6, -46);
-    createEnemy('slime', 'overworld', 6, -50);
-    createEnemy('slime', 'overworld', 18, -76);
-    createEnemy('slime', 'overworld', -20, -90);
-    createEnemy('goblin', 'overworld', -6, -110);
-    createEnemy('goblin', 'overworld', 26, -142);
-    createEnemy('goblin', 'overworld', -32, -154);
-    createEnemy('goblin', 'overworld', -38, -158);
-    createEnemy('demon', 'overworld', -8, -172);
-    createEnemy('demon', 'overworld', 12, -196);
-    createEnemy('demon', 'overworld', 0, -208);
+    createEnemy('slime', 'overworld', -7, -52);
+    createEnemy('slime', 'overworld', 7, -64);
+    createEnemy('slime', 'overworld', 24, -78);
+    createEnemy('slime', 'overworld', -24, -94);
+    createEnemy('goblin', 'overworld', -2, -116);
+    createEnemy('goblin', 'overworld', 26, -144);
+    createEnemy('goblin', 'overworld', -28, -158);
+    createEnemy('goblin', 'overworld', -34, -162);
+    createEnemy('demon', 'overworld', -4, -178);
+    createEnemy('demon', 'overworld', 6, -200);
+    createEnemy('demon', 'overworld', 0, -210);
 
     // Guardas da Caverna fechada (curva Leste + corredor Norte) + Troll Chefe na Arena (0, 27)
-    createEnemy('goblin', 'boss', 9, -18);
-    createEnemy('demon', 'boss', 10, -6);
-    createEnemy('troll', 'boss', 0, 27);
+    createEnemy('goblin', 'boss', 10, -20);
+    createEnemy('demon', 'boss', 10, -3);
+    createEnemy('troll', 'boss', 0, 29);
 
     // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
     const ENEMY_GLB_CONFIG = {
@@ -4873,7 +3500,7 @@
       } else {
         const valleyBlend = Math.max(0, Math.min(1, (-22 - pz) / 16));
         target = blendPreset(ATMOSPHERE_PRESETS.village, ATMOSPHERE_PRESETS.valley, valleyBlend);
-        const caveBlend = Math.max(0, Math.min(1, (-185 - pz) / 33));
+        const caveBlend = Math.max(0, Math.min(1, (-188 - pz) / 30));
         if (caveBlend > 0.001) {
           mixPresetIntoScratch(ATMOSPHERE_PRESETS.caveApproach, caveBlend);
           target.fogDensity += (ATMOSPHERE_PRESETS.caveApproach.fogDensity - target.fogDensity) * caveBlend;
@@ -5656,9 +4283,8 @@
         fpsAccum = 0;
       }
 
-      // Uniforms da grama (vento na GPU + fade por distância)
-      natureShaderUniforms.uTime.value = now;
-      natureShaderUniforms.uCameraPos.value.copy(camera.position);
+      // Uniforms do mapa novo (vento da grama + ondulação do rio)
+      mapUniforms.uTime.value = now;
       // Céu e mapa de sombras acompanham o jogador ao longo da floresta de 186u
       skyDome.position.set(player.position.x, 0, player.position.z);
       if (state.zone === 'overworld') {
@@ -5668,9 +4294,7 @@
       // Atmosfera contínua (neblina, céu e luzes) quando o jogador está explorando
       if (state.mode === 'playing') updateAtmosphere(dt, false);
 
-      // Água anime rolando, nuvens e pétalas sempre vivos
-      waterTex.offset.x = (now * 0.14) % 1;
-      waterTex.offset.y = Math.sin(now * 0.7) * 0.05;
+      // Nuvens e pétalas sempre vivos
       clouds.forEach((c) => {
         c.angle += c.speed * dt;
         c.group.position.x = Math.cos(c.angle) * c.dist;
@@ -5680,10 +4304,6 @@
       if (vPetals.parent.visible) vPetals.rotation.y = now * 0.06;
       if (fLeaves.parent.visible) fLeaves.rotation.y = -now * 0.05;
       if (bSparks.parent.visible) bSparks.rotation.y = now * 0.12;
-      // Grama balançando suavemente ao vento
-      animatedGrass.forEach((g) => {
-        if (g.mesh.parent.visible) g.mesh.rotation.z = Math.sin(now * 1.8) * 0.012;
-      });
 
       // Fluxo da introdução POV
       if (state.attackCooldown > 0) state.attackCooldown -= dt;
@@ -5802,10 +4422,7 @@
 
       if (dynamicProps.crystal) {
         dynamicProps.crystal.rotation.y = now * 1.3;
-        dynamicProps.crystal.position.y = 2.38 + Math.sin(now * 2.2) * 0.14;
-      }
-      if (dynamicProps.blades) {
-        dynamicProps.blades.rotation.z = now * 0.85;
+        dynamicProps.crystal.position.y = 3.5 + Math.sin(now * 2.2) * 0.14;
       }
 
       // Partículas de impacto
