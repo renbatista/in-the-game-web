@@ -2054,64 +2054,197 @@
       cameraPosition.lerp(target, 1 - limit);
     };
 
-    // --- TERRENO CONTÍNUO COM ESTRADA CURVA PINTADA (VILA + VALE) ---
+    // --- TERRENO CONTÍNUO COM TEXTURA DE GRAMA PINTADA E ESTRADA CURVA (VILA + VALE) ---
+    // Gera tile 256x256 sem emenda (wrap toroidal) no mesmo tom verde-oliva dos matinhos Quaternius
+    const createGrassTileCanvas = () => {
+      const S = 256;
+      const tile = document.createElement('canvas');
+      tile.width = S; tile.height = S;
+      const tctx = tile.getContext('2d');
+      tctx.fillStyle = '#4b8a3f';
+      tctx.fillRect(0, 0, S, S);
+
+      let seed = 314159;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const drawWrapped = (fn) => {
+        for (const dx of [-S, 0, S]) {
+          for (const dy of [-S, 0, S]) {
+            tctx.save();
+            tctx.translate(dx, dy);
+            fn();
+            tctx.restore();
+          }
+        }
+      };
+
+      // Manchas largas e suaves de pincel (quebram repetição de cor)
+      for (let i = 0; i < 90; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const rx = 14 + rand() * 26;
+        const ry = 10 + rand() * 18;
+        const ang = rand() * Math.PI;
+        tctx.fillStyle = i % 2 === 0 ? 'rgba(132, 186, 84, 0.16)' : 'rgba(42, 88, 46, 0.15)';
+        drawWrapped(() => {
+          tctx.beginPath();
+          tctx.ellipse(x, y, rx, ry, ang, 0, Math.PI * 2);
+          tctx.fill();
+        });
+      }
+
+      // Pinceladas curtas estilizadas (textura pintada à mão)
+      tctx.lineCap = 'round';
+      for (let i = 0; i < 240; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const len = 6 + rand() * 12;
+        const ang = -Math.PI * 0.5 + (rand() - 0.5) * 0.85;
+        tctx.strokeStyle = i % 3 === 0
+          ? 'rgba(146, 196, 90, 0.24)'
+          : (i % 3 === 1 ? 'rgba(42, 88, 46, 0.22)' : 'rgba(98, 152, 68, 0.20)');
+        tctx.lineWidth = 2 + rand() * 2.5;
+        drawWrapped(() => {
+          tctx.beginPath();
+          tctx.moveTo(x, y);
+          tctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+          tctx.stroke();
+        });
+      }
+
+      // Pequenos tufos discretos pintados em "V" para integrar os modelos 3D no solo
+      tctx.lineWidth = 1.6;
+      for (let i = 0; i < 55; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const h = 5 + rand() * 4;
+        tctx.strokeStyle = i % 2 === 0 ? 'rgba(38, 76, 40, 0.28)' : 'rgba(156, 204, 96, 0.26)';
+        drawWrapped(() => {
+          tctx.beginPath();
+          tctx.moveTo(x - 2.5, y - h);
+          tctx.lineTo(x, y);
+          tctx.lineTo(x + 2.8, y - h * 0.9);
+          tctx.stroke();
+        });
+      }
+
+      return tile;
+    };
+
     const createOverworldTerrainTexture = () => {
-      const W = 512, H = 1024;
+      const W = 1024, H = 1024;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
       const ctx = cv.getContext('2d');
-      // Grama vibrante da Vila (topo/sul mapeado) até o Vale mais frio perto da caverna
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0.00, '#58b84e');
-      grad.addColorStop(0.32, '#4eb050');
-      grad.addColorStop(0.68, '#3f9d52');
-      grad.addColorStop(0.92, '#3a6f59');
-      grad.addColorStop(1.00, '#364d56');
-      ctx.fillStyle = grad;
+
+      // Base repetida sem emenda no estilo pintado
+      const grassTile = createGrassTileCanvas();
+      const pattern = ctx.createPattern(grassTile, 'repeat');
+      ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, W, H);
 
-      // Pinceladas suaves de variação orgânica
-      for (let i = 0; i < 620; i++) {
-        const px = (Math.sin(i * 12.9898) * 0.5 + 0.5) * W;
-        const py = (Math.cos(i * 78.233) * 0.5 + 0.5) * H;
-        const rad = 10 + (i % 18);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 224, 102, 0.14)' : 'rgba(42, 108, 62, 0.12)';
-        ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
-      }
+      // Modulação suave de macro-região: Vila dourada -> Vale fresco -> Caverna fria
+      const regionGrad = ctx.createLinearGradient(0, 0, 0, H);
+      regionGrad.addColorStop(0.00, 'rgba(116, 158, 66, 0.16)');
+      regionGrad.addColorStop(0.38, 'rgba(92, 138, 68, 0.06)');
+      regionGrad.addColorStop(0.72, 'rgba(54, 108, 74, 0.24)');
+      regionGrad.addColorStop(0.92, 'rgba(46, 86, 88, 0.50)');
+      regionGrad.addColorStop(1.00, 'rgba(44, 66, 78, 0.68)');
+      ctx.fillStyle = regionGrad;
+      ctx.fillRect(0, 0, W, H);
 
       // Converte mundo (x∈[-45,45], z∈[-104,32]) para pixel do canvas
       const wx = (x) => ((x + 45) / 90) * W;
       const wz = (z) => ((32 - z) / 136) * H;
 
-      // Praça circular de pedra/terra ao redor da fonte
-      const plaza = ctx.createRadialGradient(wx(0), wz(0), 14, wx(0), wz(0), 58);
-      plaza.addColorStop(0, '#e6cfa3');
-      plaza.addColorStop(0.7, '#d8b989');
-      plaza.addColorStop(1, 'rgba(216,185,137,0)');
+      // Praça circular orgânica de pedra/terra ao redor da fonte
+      const plaza = ctx.createRadialGradient(wx(0), wz(0), 22, wx(0), wz(0), 108);
+      plaza.addColorStop(0.0, '#dec498');
+      plaza.addColorStop(0.65, '#cfa97a');
+      plaza.addColorStop(0.86, 'rgba(182, 146, 98, 0.52)');
+      plaza.addColorStop(1.0, 'rgba(182, 146, 98, 0)');
       ctx.fillStyle = plaza;
-      ctx.beginPath(); ctx.arc(wx(0), wz(0), 58, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(wx(0), wz(0), 108, 0, Math.PI * 2); ctx.fill();
 
-      // Estrada curva contínua da Padaria até a Entrada da Caverna
+      // Estrada curva contínua da Padaria até a Entrada da Caverna com bordas suaves
+      const drawRoadPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(wx(0), wz(11));
+        ctx.bezierCurveTo(wx(0), wz(-10), wx(0), wz(-20), wx(0), wz(-29));
+        ctx.bezierCurveTo(wx(-2), wz(-44), wx(5), wz(-58), wx(-2), wz(-74));
+        ctx.quadraticCurveTo(wx(-1), wz(-82), wx(0), wz(-91));
+      };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(176, 134, 86, 0.55)';
-      ctx.lineWidth = 34;
-      ctx.beginPath();
-      ctx.moveTo(wx(0), wz(11));
-      ctx.bezierCurveTo(wx(0), wz(-10), wx(0), wz(-20), wx(0), wz(-29));
-      ctx.bezierCurveTo(wx(-2), wz(-44), wx(5), wz(-58), wx(-2), wz(-74));
-      ctx.quadraticCurveTo(wx(-1), wz(-82), wx(0), wz(-91));
+      ctx.strokeStyle = 'rgba(138, 108, 70, 0.34)';
+      ctx.lineWidth = 78;
+      drawRoadPath();
       ctx.stroke();
 
-      ctx.strokeStyle = '#d9bc8c';
-      ctx.lineWidth = 24;
+      ctx.strokeStyle = 'rgba(196, 160, 112, 0.72)';
+      ctx.lineWidth = 60;
+      drawRoadPath();
       ctx.stroke();
 
-      // Leito escuro do córrego sob a ponte (z = -29)
-      ctx.fillStyle = '#335c5c';
-      ctx.fillRect(0, wz(-24.2), W, wz(-33.8) - wz(-24.2));
+      ctx.strokeStyle = '#d6ba8e';
+      ctx.lineWidth = 46;
+      drawRoadPath();
+      ctx.stroke();
+
+      // Pedrinhas sutis e pinceladas quentes na estrada/praça para leitura estilizada
+      let seed = 9941;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 85; i++) {
+        const ang = rand() * Math.PI * 2;
+        const rr = 14 + rand() * 78;
+        const px = wx(0) + Math.cos(ang) * rr;
+        const py = wz(0) + Math.sin(ang) * rr * 0.78;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(164, 134, 96, 0.32)' : 'rgba(238, 220, 186, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 4 + rand() * 7, 3 + rand() * 4, rand() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Margem natural e leito do córrego sob a ponte (z = -29)
+      const bankTop = wz(-23.2);
+      const bankBot = wz(-34.8);
+      const bankGrad = ctx.createLinearGradient(0, bankTop, 0, bankBot);
+      bankGrad.addColorStop(0.00, 'rgba(116, 108, 72, 0)');
+      bankGrad.addColorStop(0.14, 'rgba(122, 108, 74, 0.75)');
+      bankGrad.addColorStop(0.26, '#335c5c');
+      bankGrad.addColorStop(0.74, '#2d5357');
+      bankGrad.addColorStop(0.86, 'rgba(108, 102, 70, 0.75)');
+      bankGrad.addColorStop(1.00, 'rgba(108, 102, 70, 0)');
+      ctx.fillStyle = bankGrad;
+      ctx.fillRect(0, bankTop, W, bankBot - bankTop);
+
+      // Suaviza bordas laterais para fundir perfeitamente na saia externa (#467643)
+      const edgeL = ctx.createLinearGradient(0, 0, 96, 0);
+      edgeL.addColorStop(0, '#467643');
+      edgeL.addColorStop(1, 'rgba(70, 118, 67, 0)');
+      ctx.fillStyle = edgeL;
+      ctx.fillRect(0, 0, 96, H);
+
+      const edgeR = ctx.createLinearGradient(W, 0, W - 96, 0);
+      edgeR.addColorStop(0, '#467643');
+      edgeR.addColorStop(1, 'rgba(70, 118, 67, 0)');
+      ctx.fillStyle = edgeR;
+      ctx.fillRect(W - 96, 0, 96, H);
+
+      const edgeB = ctx.createLinearGradient(0, H, 0, H - 72);
+      edgeB.addColorStop(0, '#467643');
+      edgeB.addColorStop(1, 'rgba(70, 118, 67, 0)');
+      ctx.fillStyle = edgeB;
+      ctx.fillRect(0, H - 72, W, 72);
 
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       return tex;
     };
 
