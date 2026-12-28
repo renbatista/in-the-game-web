@@ -2802,9 +2802,9 @@
     overworldGround.receiveShadow = true;
     villageGroup.add(overworldGround);
 
-    // Anel de horizonte leve (4 draw calls, sem colisão) para eliminar a sensação de mapa solto no vazio
+    // GRAYBOX: anel de horizonte + bordas naturais expandidas para a floresta de 186u (sem colisão, poucos draw calls)
     const buildHorizonRing = (parent) => {
-      const centerZ = -34;
+      const centerZ = -108;
       const horizonGroup = new THREE.Group();
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
@@ -2814,30 +2814,30 @@
         return seed / 4294967296;
       };
 
-      // 1. Saia externa contínua abaixo do mapa jogável (esconde bordas retangulares)
+      // 1. Saia externa contínua abaixo de todo o mapa expandido
       const skirt = new THREE.Mesh(
-        new THREE.CircleGeometry(168, 40),
+        new THREE.CircleGeometry(300, 48),
         new THREE.MeshToonMaterial({ color: 0x467643, gradientMap: toonGradient, fog: true })
       );
       skirt.rotation.x = -Math.PI / 2;
-      skirt.position.set(0, -0.09, centerZ);
+      skirt.position.set(0, -0.10, centerZ);
       skirt.receiveShadow = false;
       horizonGroup.add(skirt);
 
       // 2. Colinas suaves internas em 1 único InstancedMesh
       const hillGeo = new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
       const hillMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const hillCount = 24;
+      const hillCount = 28;
       const hills = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
       const hillColors = [0x4d7e4a, 0x578852, 0x46744c];
       for (let i = 0; i < hillCount; i++) {
         const ang = (i / hillCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-        const dist = 64 + rand() * 22;
+        const dist = 125 + rand() * 50;
         const hx = Math.cos(ang) * dist;
-        const hz = centerZ + Math.sin(ang) * (dist * 1.12);
-        const w = 18 + rand() * 16;
-        const h = 5 + rand() * 8;
-        dummy.position.set(hx, -0.4, hz);
+        const hz = centerZ + Math.sin(ang) * (dist * 1.18);
+        const w = 26 + rand() * 24;
+        const h = 8 + rand() * 12;
+        dummy.position.set(hx, -0.5, hz);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         dummy.scale.set(w, h, w * (0.8 + rand() * 0.4));
         dummy.updateMatrix();
@@ -2849,20 +2849,20 @@
       hills.instanceColor.needsUpdate = true;
       horizonGroup.add(hills);
 
-      // 3. Montanhas distantes low-poly que se fundem na neblina golden hour
+      // 3. Montanhas distantes low-poly que se fundem na neblina
       const mtnGeo = new THREE.ConeGeometry(1, 1, 6);
       mtnGeo.translate(0, 0.5, 0);
       const mtnMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const mtnCount = 28;
+      const mtnCount = 32;
       const mountains = new THREE.InstancedMesh(mtnGeo, mtnMat, mtnCount);
       const mtnColors = [0x667f8f, 0x72889b, 0x5b7585];
       for (let i = 0; i < mtnCount; i++) {
         const ang = (i / mtnCount) * Math.PI * 2 + (rand() - 0.5) * 0.12;
-        const dist = 96 + rand() * 42;
+        const dist = 180 + rand() * 75;
         const mx = Math.cos(ang) * dist;
-        const mz = centerZ + Math.sin(ang) * (dist * 1.05);
-        const r = 16 + rand() * 16;
-        const h = 24 + rand() * 30;
+        const mz = centerZ + Math.sin(ang) * (dist * 1.08);
+        const r = 24 + rand() * 24;
+        const h = 28 + rand() * 28;
         dummy.position.set(mx, -1.0, mz);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         dummy.scale.set(r, h, r * (0.85 + rand() * 0.35));
@@ -2875,11 +2875,37 @@
       mountains.instanceColor.needsUpdate = true;
       horizonGroup.add(mountains);
 
-      // 4. Silhuetas de pinheiros distantes ao redor do mapa jogável
-      const pineGeo = new THREE.ConeGeometry(1.4, 5.2, 5);
-      pineGeo.translate(0, 2.6, 0);
+      // 4. Bordas naturais orgânicas (taludes + pedras baixas + pinheiros) cercando a floresta e a caverna
+      const bankGeo = new THREE.DodecahedronGeometry(1, 0);
+      const bankMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
+      const bankPts = [];
+      for (let z = -34; z >= -228; z -= 14) {
+        bankPts.push([-67 - rand() * 8, z, 6 + rand() * 4, 3.2 + rand() * 2.5]);
+        bankPts.push([ 67 + rand() * 8, z, 6 + rand() * 4, 3.2 + rand() * 2.5]);
+      }
+      for (let x = -64; x <= 64; x += 14) {
+        bankPts.push([x, -234 - rand() * 8, 7 + rand() * 4, 4.5 + rand() * 3.5]);
+      }
+      const bankInst = new THREE.InstancedMesh(bankGeo, bankMat, bankPts.length);
+      const bankColors = [0x58646d, 0x4b6a48, 0x626b6e];
+      bankPts.forEach(([bx, bz, bw, bh], i) => {
+        dummy.position.set(bx, bh * 0.35, bz);
+        dummy.rotation.set(rand() * 0.3, rand() * Math.PI * 2, rand() * 0.3);
+        dummy.scale.set(bw, bh, bw * 0.9);
+        dummy.updateMatrix();
+        bankInst.setMatrixAt(i, dummy.matrix);
+        tint.setHex(bankColors[i % bankColors.length]);
+        bankInst.setColorAt(i, tint);
+      });
+      bankInst.instanceMatrix.needsUpdate = true;
+      bankInst.instanceColor.needsUpdate = true;
+      horizonGroup.add(bankInst);
+
+      // 5. Silhuetas de pinheiros distantes ao redor do mapa jogável
+      const pineGeo = new THREE.ConeGeometry(1.6, 6.2, 5);
+      pineGeo.translate(0, 3.1, 0);
       const pineMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, fog: true });
-      const pineCount = 64;
+      const pineCount = 96;
       const pines = new THREE.InstancedMesh(pineGeo, pineMat, pineCount);
       const pineColors = [0x3e6844, 0x48734b];
       let placed = 0;
@@ -2887,12 +2913,12 @@
       while (placed < pineCount && guard < pineCount * 6) {
         guard++;
         const ang = rand() * Math.PI * 2;
-        const dist = 52 + rand() * 26;
+        const dist = 76 + rand() * 68;
         const px = Math.cos(ang) * dist;
         const pz = centerZ + Math.sin(ang) * (dist * 1.25);
-        // Mantém a área retangular jogável da vila e do vale livre
-        if (Math.abs(px) < 42 && pz > -98 && pz < 28) continue;
-        const sc = 1.35 + rand() * 1.1;
+        // Mantém toda a área jogável da vila e da floresta livre
+        if (Math.abs(px) < 64 && pz > -226 && pz < 26) continue;
+        const sc = 1.45 + rand() * 1.25;
         dummy.position.set(px, -0.1, pz);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         dummy.scale.setScalar(sc);
@@ -2911,9 +2937,9 @@
     };
     buildHorizonRing(villageGroup);
 
-    // Córrego com água anime animada dividindo naturalmente Vila e Vale (z = -29)
+    // Córrego com água anime animada dividindo naturalmente Vila e Floresta (z = -29)
     const river = new THREE.Mesh(
-      new THREE.PlaneGeometry(92, 9.6),
+      new THREE.PlaneGeometry(180, 9.6),
       new THREE.MeshBasicMaterial({ map: waterTex })
     );
     river.rotation.x = -Math.PI / 2;
