@@ -4022,53 +4022,172 @@
         createInstancedNature(templates.arbusto, villageGroup, arbustoList, { castShadow: false, receiveShadow: true });
         createInstancedNature(templates.arbustoFlor, villageGroup, arbustoFlorList, { castShadow: false, receiveShadow: true });
 
-        // === 4. FLORES E COGUMELOS (SEM colisão) ===
+        // === 4. FLORES E COGUMELOS (SEM colisão; altura segue terrainHeightAt) ===
         const florList = [];
         const cogumeloList = [];
         for (let i = 0; i < 64; i++) {
           const inVillage = i < 36;
-          const x = inVillage ? (rand() * 2 - 1) * 19.5 : (rand() * 2 - 1) * 24.5;
-          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36 - rand() * 48;
+          const x = inVillage ? (rand() * 2 - 1) * 19.5 : (rand() * 2 - 1) * 52.0;
+          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36 - rand() * 175;
           if (isBlockedSpot(x, z, -0.4)) continue;
-          florList.push({ x, z, y: 0, scale: 0.34 + rand() * 0.18, rotY: rand() * Math.PI * 2 });
+          florList.push({ x, z, scale: 0.34 + rand() * 0.18, rotY: rand() * Math.PI * 2 });
         }
         [...frondosaList, ...torcidaList].forEach((t) => {
           cogumeloList.push({
             x: t.x + (rand() * 2 - 1) * 1.9,
             z: t.z + (rand() * 2 - 1) * 1.9,
-            y: 0,
             scale: 0.7 + rand() * 0.45,
             rotY: rand() * Math.PI * 2
           });
         });
         createInstancedNature(templates.flor, villageGroup, florList, { castShadow: false, receiveShadow: true });
         createInstancedNature(templates.cogumelo, villageGroup, cogumeloList, { castShadow: false, receiveShadow: true, outlineSolid: true, outlineWidth: 0.018 });
-
-        // === 5. GRAMA INSTANCIADA COM VENTO E FADE POR DISTÂNCIA (SEM colisão) ===
-        const gramaList = [];
-        for (let i = 0; i < 450; i++) {
-          const inVillage = i < 160;
-          const x = inVillage ? (rand() * 2 - 1) * 19.8 : (rand() * 2 - 1) * 56.0;
-          const z = inVillage ? (rand() * 2 - 1) * 19.5 : -36.5 - rand() * 180.0;
-          if (isBlockedSpot(x, z, -0.25)) continue;
-          gramaList.push({ x, z, y: 0, scale: 0.36 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
-        }
-        // Camada 2 de relevo: tufos extras nas bordas da praça circular e da trilha pós-ponte (sem colisão)
-        for (let i = 0; i < 36; i++) {
-          const ang = (i / 36) * Math.PI * 2;
-          const rx = Math.cos(ang) * (8.2 + rand() * 1.1);
-          const rz = Math.sin(ang) * (8.2 + rand() * 1.1);
-          if (Math.abs(rx) < 3.4 && rz < -4) continue;
-          gramaList.push({ x: rx, z: rz, y: 0, scale: 0.38 + rand() * 0.22, rotY: rand() * Math.PI * 2 });
-        }
-        for (let i = 0; i < 72; i++) {
-          const side = i % 2 === 0 ? -1 : 1;
-          const tx = side * (2.6 + rand() * 2.4);
-          const tz = -36.2 - rand() * 29.0;
-          gramaList.push({ x: tx, z: tz, y: 0, scale: 0.42 + rand() * 0.28, rotY: rand() * Math.PI * 2 });
-        }
-        createInstancedNature(templates.grama, villageGroup, gramaList, { castShadow: false, receiveShadow: true, isGrass: true });
       };
+
+      // === GRAMA 3D APROVADA: 50.000 lâminas em 1 InstancedMesh (grade 0.22 + jitter, altura 0.15-0.32, largura 0.27-0.41) ===
+      const buildGrass3DField = (parent) => {
+        const COUNT = 50000;
+        const GRID = 0.22;
+        // Lâmina simples pontuda (5 vértices, 3 triângulos) — cobertura cheia e baixíssimo custo de GPU
+        const positions = new Float32Array([
+          -0.5, 0.0, 0.0,
+           0.5, 0.0, 0.0,
+          -0.32, 0.55, 0.02,
+           0.32, 0.55, 0.02,
+           0.0, 1.0, 0.06
+        ]);
+        const indices = [0, 1, 2, 1, 3, 2, 2, 3, 4];
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const grassMat = new THREE.MeshToonMaterial({
+          color: 0xffffff,
+          gradientMap: toonGradient,
+          side: THREE.DoubleSide
+        });
+        grassMat.customProgramCacheKey = () => 'grass-3d-50k-v1';
+        grassMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = natureShaderUniforms.uTime;
+          shader.uniforms.uCameraPos = natureShaderUniforms.uCameraPos;
+          shader.vertexShader = shader.vertexShader.replace(
+            'void main() {',
+            'uniform float uTime;\nuniform vec3 uCameraPos;\nvoid main() {'
+          );
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              vec4 gOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+              float gDist = distance(uCameraPos, gOrigin.xyz);
+              float gFade = 1.0 - smoothstep(28.0, 44.0, gDist);
+              float tip = clamp(position.y, 0.0, 1.0);
+              float sway = sin(uTime * 2.1 + gOrigin.x * 0.55 + gOrigin.z * 0.43) * 0.16 * tip * tip;
+              transformed.x += sway;
+              transformed.z += sway * 0.45;
+              transformed *= gFade;
+            #endif`
+          );
+        };
+
+        const mesh = new THREE.InstancedMesh(geo, grassMat, COUNT);
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+
+        const mArr = mesh.instanceMatrix.array;
+        const colorTemp = new THREE.Color();
+        const palette = [0x5ca63e, 0x6ab444, 0x78c24c, 0x4d9236, 0x82c454];
+        const houseBoxes = [
+          [0, 15.5, 4.1], [-12.5, 14.5, 3.8], [12.5, 14.5, 3.8],
+          [-14.5, 3.5, 3.8], [-14.5, -8.5, 3.6], [14.5, 3.5, 3.8],
+          [12.5, -8.5, 3.2], [-16, -42, 4.0], [18, -46, 3.9]
+        ];
+        const isGrassBlocked = (x, z) => {
+          if (z > -22.2 && Math.hypot(x, z) < 8.65) return true; // praça de lajes 3D
+          if (z > -34.6 && z < -23.4) return true;                // rio / ponte
+          if (z > -22.2 && Math.abs(x) < 3.1 && z < 13.5) return true; // rua principal da vila
+          if (z <= -34.6 && distToAnyTrail(x, z) < 2.85) return true;  // centro da trilha + 5 bifurcações
+          if (z < -216 && Math.abs(x) < 9.5) return true;         // boca da caverna
+          for (const [hx, hz, hr] of houseBoxes) {
+            if (Math.hypot(x - hx, z - hz) < hr) return true;
+          }
+          return false;
+        };
+
+        let seed = 77331;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        let idx = 0;
+        const writeBlade = (x, z) => {
+          const y = terrainHeightAt(x, z);
+          const w = 0.27 + rand() * 0.14; // largura base 0.27–0.41 (aprovado)
+          const h = 0.15 + rand() * 0.17; // altura 0.15–0.32 cobrindo os pés (aprovado)
+          const ang = rand() * Math.PI * 2;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const o = idx * 16;
+          mArr[o] = ca * w;  mArr[o + 1] = 0;  mArr[o + 2] = -sa * w; mArr[o + 3] = 0;
+          mArr[o + 4] = 0;   mArr[o + 5] = h;  mArr[o + 6] = 0;       mArr[o + 7] = 0;
+          mArr[o + 8] = sa * w; mArr[o + 9] = 0; mArr[o + 10] = ca * w; mArr[o + 11] = 0;
+          mArr[o + 12] = x;  mArr[o + 13] = y; mArr[o + 14] = z;      mArr[o + 15] = 1;
+          colorTemp.setHex(palette[Math.floor(rand() * palette.length)]);
+          mesh.setColorAt(idx, colorTemp);
+          idx++;
+        };
+
+        // 1. Vila murada inteira: grade densa 0.22 com jitter (cobertura junta, sem buraco careca!)
+        for (let x = -20.8; x <= 20.8 && idx < 25000; x += GRID) {
+          for (let z = -19.8; z <= 20.8 && idx < 25000; z += GRID) {
+            const jx = x + (rand() - 0.5) * 0.20;
+            const jz = z + (rand() - 0.5) * 0.20;
+            if (isGrassBlocked(jx, jz)) continue;
+            writeBlade(jx, jz);
+          }
+        }
+        // 2. Faixas laterais de TODA a trilha principal (~186u) e 5 bifurcações em grade densa 0.22
+        for (const poly of TRAIL_POLYLINES) {
+          for (let s = 0; s < poly.length - 1 && idx < 44000; s++) {
+            const [ax, az] = poly[s], [bx, bz] = poly[s + 1];
+            if (az > -34 && bz > -34) continue;
+            const len = Math.hypot(bx - ax, bz - az);
+            const dx = (bx - ax) / len, dz = (bz - az) / len;
+            const nx = -dz, nz = dx;
+            for (let t = 0; t <= len && idx < 44000; t += 0.34) {
+              const cx = ax + dx * t, cz = az + dz * t;
+              if (cz > -34.8) continue;
+              for (let off = 2.9; off <= 5.4 && idx < 44000; off += GRID * 1.15) {
+                for (const side of [-1, 1]) {
+                  if (idx >= 44000) break;
+                  const gx = cx + nx * side * off + (rand() - 0.5) * 0.20;
+                  const gz = cz + nz * side * off + (rand() - 0.5) * 0.20;
+                  if (isGrassBlocked(gx, gz)) continue;
+                  writeBlade(gx, gz);
+                }
+              }
+            }
+          }
+        }
+        // 3. Campinas da floresta completando exatamente 50.000 lâminas
+        let guard = 0;
+        while (idx < COUNT && guard < COUNT * 3) {
+          guard++;
+          const gx = (rand() * 2 - 1) * 58.0;
+          const gz = -35.5 - rand() * 182.0;
+          if (isGrassBlocked(gx, gz)) continue;
+          writeBlade(gx, gz);
+        }
+
+        mesh.count = idx;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        window.__grassCount = idx;
+        parent.add(mesh);
+      };
+      buildGrass3DField(villageGroup);
 
       entries.forEach(([key, url]) => {
         gltfLoader.load(
