@@ -3182,11 +3182,11 @@
           slabCoords.push([Math.cos(ang) * rr, Math.sin(ang) * rr, pRand()]);
         }
       }
-      const slabGeo = new THREE.CylinderGeometry(0.52, 0.57, 0.08, 6);
+      const slabGeo = new THREE.CylinderGeometry(0.57, 0.61, 0.08, 6);
       const slabMat = new THREE.MeshToonMaterial({
-        map: loadAlbedoTex('praca-calcamento.webp', 0.45, 0.45),
-        normalMap: loadNormalTex('praca-calcamento-normal.webp', 0.45, 0.45),
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        map: loadAlbedoTex('casa-parede.webp', 0.6, 0.6),
+        normalMap: loadNormalTex('casa-parede-normal.webp', 0.6, 0.6),
+        normalScale: new THREE.Vector2(0.35, 0.35),
         color: 0xffffff,
         gradientMap: toonGradient
       });
@@ -3260,22 +3260,25 @@
       const rootMat = new THREE.MeshToonMaterial({ color: 0x5c4028, gradientMap: toonGradient });
       const rootCount = 70;
       const roots = new THREE.InstancedMesh(rootGeo, rootMat, rootCount);
-      for (let i = 0; i < rootCount; i++) {
+      let rootPlaced = 0;
+      for (let i = 0; i < rootCount * 3 && rootPlaced < rootCount; i++) {
         const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
         const si = Math.floor(rRand() * (poly.length - 1));
         const t = rRand();
         const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
         const cz = Math.min(-36.5, poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t);
         const side = rRand() < 0.5 ? -1 : 1;
-        const rx = cx + side * (2.6 + rRand() * 2.8);
+        const rx = cx + side * (3.2 + rRand() * 2.6);
         const rz = cz;
+        if (distToAnyTrail(rx, rz) < 3.0) continue;
         rd.position.set(rx, terrainHeightAt(rx, rz) + 0.03, rz);
         rd.rotation.set((rRand() - 0.5) * 0.12, rRand() * Math.PI, (rRand() - 0.5) * 0.12);
         const rsc = 0.75 + rRand() * 0.85;
         rd.scale.set(rsc, 0.7 + rRand() * 0.4, rsc);
         rd.updateMatrix();
-        roots.setMatrixAt(i, rd.matrix);
+        roots.setMatrixAt(rootPlaced++, rd.matrix);
       }
+      roots.count = rootPlaced;
       roots.instanceMatrix.needsUpdate = true;
       reliefGroup.add(roots);
 
