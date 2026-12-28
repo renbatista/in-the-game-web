@@ -372,6 +372,13 @@
       font-size: 10px;
     }
 
+    #btn-jump {
+      width: 64px;
+      height: 64px;
+      background: radial-gradient(circle at 30% 25%, #fde68a, #d97706);
+      font-size: 11px;
+    }
+
     #btn-interact {
       position: absolute;
       bottom: max(160px, calc(env(safe-area-inset-bottom) + 140px));
@@ -624,6 +631,7 @@
       <button class="touch-btn" id="btn-hp">HP<br><span id="lbl-btn-hp">2</span></button>
       <button class="touch-btn" id="btn-special">ESP<br><span>12MP</span></button>
       <button class="touch-btn" id="btn-mp">MP<br><span id="lbl-btn-mp">1</span></button>
+      <button class="touch-btn" id="btn-jump">PULAR</button>
       <button class="touch-btn" id="btn-attack">ATACAR</button>
     </div>
     <div class="touch-hint">Arraste a tela para girar a câmera</div>
@@ -2963,6 +2971,13 @@
     const slashFx = [];
     let swingTimer = 0;
     let pendingAttack = null; // { timer, isSpecial, playerClass }
+    let jumpVelY = 0;
+    let grounded = true;
+    const tryJump = () => {
+      if (state.mode !== 'playing' || state.modalOpen || !grounded) return;
+      jumpVelY = 7.2;
+      grounded = false;
+    };
     let camShakeTrauma = 0;   // 0..1 — tremor decrescente com curva quadrática
     let hitStopTimer = 0;     // micro-pausa de impacto em segundos
 
@@ -3163,12 +3178,14 @@
     btnSpecialEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(true); });
     document.getElementById('btn-hp').addEventListener('pointerdown', (e) => { e.stopPropagation(); useHpPotion(); });
     document.getElementById('btn-mp').addEventListener('pointerdown', (e) => { e.stopPropagation(); useMpPotion(); });
+    document.getElementById('btn-jump').addEventListener('pointerdown', (e) => { e.stopPropagation(); tryJump(); });
     document.getElementById('btn-interact').onclick = () => { if (nearestNpc && !state.modalOpen) openNpcDialog(nearestNpc); };
 
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       keys.add(k);
       if (state.mode !== 'playing') return;
+      if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) tryJump(); }
       if (k === 'f') performAttack(false);
       if (k === 'c') performAttack(true);
       if (k === 'q') useHpPotion();
@@ -3327,6 +3344,17 @@
           const targetFog = caveBlend > 0.01 ? 0x3b486b : (sub === 'farm' ? 0xbfe8de : 0xcbe8ff);
           scene.fog.color.lerp(new THREE.Color(targetFog), 1 - Math.exp(-2.2 * dt));
           scene.fog.density += ((0.0072 + caveBlend * 0.007) - scene.fog.density) * (1 - Math.exp(-2.2 * dt));
+        }
+      }
+
+      // Pulo: gravidade até pousar no chão (y=0)
+      if (!grounded) {
+        jumpVelY -= 22 * simDt;
+        player.position.y += jumpVelY * simDt;
+        if (player.position.y <= 0) {
+          player.position.y = 0;
+          jumpVelY = 0;
+          grounded = true;
         }
       }
 

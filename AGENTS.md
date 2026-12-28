@@ -18,7 +18,7 @@ Guia operacional compartilhado para manter **Jorge**, **Antigravity** e **Codex*
 
 ### Regras para evitar conflito
 1. **Um arquivo por vez:** não editar `index.html` simultaneamente em dois agentes. Antes de iniciar uma tarefa, verificar `git status` e confirmar o último commit.
-2. **Commits pequenos e descritivos** (`feat:`, `fix:`, `style:`, `refactor:`, `docs:`).
+2. **Commits pequenos e push imediato:** use mensagens descritivas (`feat:`, `fix:`, `style:`, `refactor:`, `docs:`) e **sempre dê `git push origin main`** ao final de cada commit — o **Jorge** acompanha o projeto pelo GitHub e não tem acesso às pastas locais.
 3. **Priorizar modularização gradual:** conforme o código crescer, extrair responsabilidades para `js/` (ES modules) para permitir trabalho em paralelo (ex.: `js/shaders/water.js`, `js/world/horizon.js`, `js/camera/intro.js`).
 4. **Não commitar lixo temporário** nem alterar `assets/` ou notebooks `.ipynb` sem pedido explícito.
 5. **Economia de cota:** executar direto o plano já aprovado com Jorge. Se uma tarefa estiver ambígua, fazer no máximo 1 pergunta objetiva antes de editar.
