@@ -273,6 +273,29 @@
       display: none;
     }
 
+    body.playing #touch-controls { display: block; }
+    body.input-pc #touch-controls > :not(#btn-interact) { display: none; }
+    #btn-interact.available { display: block; }
+
+    #pc-hints {
+      display: none;
+      position: fixed;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 13;
+      max-width: 95%;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: rgba(20, 14, 38, 0.72);
+      color: #e4ecff;
+      font-size: 11px;
+      text-align: center;
+      pointer-events: none;
+    }
+    body.playing.input-pc.pc-hints-visible #pc-hints { display: block; }
+    #input-mode-select { margin: 4px 0 12px; padding: 6px; }
+
     #joystick-base {
       position: absolute;
       bottom: max(22px, env(safe-area-inset-bottom));
@@ -627,7 +650,7 @@
   <!-- Controles Touch -->
   <div id="touch-controls">
     <div id="joystick-base"><div id="joystick-knob"></div></div>
-    <button id="btn-interact">[E] Falar</button>
+    <button id="btn-interact">Falar</button>
     <div class="action-cluster">
       <button class="touch-btn" id="btn-hp">HP<br><span id="lbl-btn-hp">2</span></button>
       <button class="touch-btn" id="btn-special">ESP<br><span>12MP</span></button>
@@ -637,6 +660,7 @@
     </div>
     <div class="touch-hint">Arraste a tela para girar a câmera</div>
   </div>
+  <div id="pc-hints">WASD mover · Mouse câmera · Clique esquerdo atacar · Clique direito especial · Espaço pular · Shift correr · E falar · Tab personagem</div>
 
   <!-- Intro: Acordar no quarto -->
   <div class="overlay bottom-only" id="ov-wakeup">
@@ -718,6 +742,12 @@
     <div class="card">
       <h2>Status do Personagem</h2>
       <div class="stat-list" id="stats-detail"></div>
+      <label for="input-mode-select">Modo de entrada</label>
+      <select id="input-mode-select">
+        <option value="auto">Automático</option>
+        <option value="pc">Teclado e mouse</option>
+        <option value="touch">Toque</option>
+      </select>
       <p style="margin-bottom:6px;font-size:12px;color:#b5c7ea;">Trocar classe (teste rápido):</p>
       <div class="class-btn-row">
         <button class="btn secondary" data-switch-class="Guerreiro">Guerreiro</button>
@@ -3172,8 +3202,9 @@
       ovClass.classList.remove('visible');
       flashEl.style.opacity = '0';
       document.getElementById('hud').style.display = 'block';
-      document.getElementById('touch-controls').style.display = 'block';
+      document.body.classList.add('playing');
       state.mode = 'playing';
+      showPcHints();
       camera.fov = 58; camera.updateProjectionMatrix();
       refreshPlayerKit();
       setZone('village', 0, -11, 0);
@@ -3202,6 +3233,9 @@
     // NPCs modal
     const ovNpc = document.getElementById('ov-npc');
     const openNpcDialog = (npc) => {
+      releaseMouse();
+      keys.clear();
+      resetJoystick();
       state.activeNpc = npc; state.modalOpen = true;
       document.getElementById('npc-modal-title').textContent = npc.name;
       const body = document.getElementById('npc-modal-body');
@@ -3269,6 +3303,10 @@
 
     const ovStats = document.getElementById('ov-stats');
     const openStatsModal = () => {
+      releaseMouse();
+      keys.clear();
+      resetJoystick();
+      showPcHints();
       const s = computePlayerStats(state.playerClass, state.level);
       document.getElementById('stats-detail').innerHTML = `
         <strong>Classe:</strong> ${state.playerClass} · <strong>Nível:</strong> ${state.level}/${MAX_LEVEL}<br>
@@ -3456,6 +3494,62 @@
     let joyPointerId = null, camPointerId = null, camLastX = 0, camLastY = 0;
     let camYaw = 0, camPitch = 0.34;
     const keys = new Set();
+    let camDist = 8.4, targetCamDist = 8.4;
+    let inputMode = 'pc', inputPreference = 'auto', lastInput = 'pc', hintTimer;
+    let mouseGesture = null;
+    const inputSelect = document.getElementById('input-mode-select');
+    const coarsePointer = window.matchMedia('(pointer: coarse)');
+    const finePointer = window.matchMedia('(pointer: fine)');
+    const gameKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'spacebar', 'shift', 'e', 'f', 'c', 'q', 'r', 'tab', 'escape']);
+    try {
+      const saved = localStorage.getItem('input-mode');
+      if (['auto', 'pc', 'touch'].includes(saved)) inputPreference = saved;
+    } catch {}
+    inputSelect.value = inputPreference;
+
+    const releaseMouse = () => {
+      mouseGesture = null;
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    };
+    const resetJoystick = () => {
+      joyPointerId = null;
+      joyVec.x = 0; joyVec.y = 0;
+      joyBase.classList.remove('active');
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    };
+    const showPcHints = () => {
+      clearTimeout(hintTimer);
+      if (inputMode !== 'pc' || state.mode !== 'playing') return;
+      document.body.classList.add('pc-hints-visible');
+      hintTimer = setTimeout(() => document.body.classList.remove('pc-hints-visible'), 8000);
+    };
+    const setInputMode = (requested) => {
+      lastInput = requested;
+      const next = inputPreference === 'auto' ? requested : inputPreference;
+      if (next === inputMode && document.body.classList.contains('input-' + next)) return;
+      inputMode = next;
+      document.body.classList.remove('input-pc', 'input-touch', 'pc-hints-visible');
+      document.body.classList.add('input-' + next);
+      if (next === 'pc') resetJoystick();
+      else { releaseMouse(); camPointerId = null; }
+      showPcHints();
+    };
+    const initialInput = coarsePointer.matches && navigator.maxTouchPoints > 0
+      ? 'touch' : finePointer.matches ? 'pc' : navigator.maxTouchPoints > 0 ? 'touch' : 'pc';
+    setInputMode(initialInput);
+    inputSelect.addEventListener('change', () => {
+      inputPreference = inputSelect.value;
+      try { localStorage.setItem('input-mode', inputPreference); } catch {}
+      setInputMode(lastInput);
+      showPcHints();
+    });
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setInputMode('touch');
+      else if (e.pointerType === 'mouse') setInputMode('pc');
+    }, true);
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) setInputMode('pc');
+    }, true);
 
     const updateJoystick = (e) => {
       const rect = joyBase.getBoundingClientRect();
@@ -3493,17 +3587,69 @@
 
     canvas.addEventListener('pointerdown', (e) => {
       if (state.mode !== 'playing' || state.modalOpen) return;
+      if (e.pointerType === 'mouse' && inputMode === 'pc') {
+        if (e.button !== 0 && e.button !== 2) return;
+        if (document.pointerLockElement === canvas) {
+          performAttack(e.button === 2);
+          return;
+        }
+        mouseGesture = { button: e.button, x: e.clientX, y: e.clientY, dragged: false };
+        try {
+          const request = canvas.requestPointerLock?.();
+          if (request?.catch) request.catch(() => {});
+        } catch {}
+        return;
+      }
+      if (e.pointerType !== 'touch' || inputMode !== 'touch') return;
       camPointerId = e.pointerId; camLastX = e.clientX; camLastY = e.clientY;
     });
+    const rotateCamera = (dx, dy) => {
+      camYaw -= dx * 0.008;
+      camPitch = Math.max(0.12, Math.min(0.95, camPitch + dy * 0.006));
+    };
     window.addEventListener('pointermove', (e) => {
+      if (state.mode !== 'playing' || state.modalOpen) return;
+      if (e.pointerType === 'mouse' && inputMode === 'pc') {
+        if (document.pointerLockElement === canvas) {
+          rotateCamera(e.movementX, e.movementY);
+        } else if (mouseGesture) {
+          const dx = e.clientX - mouseGesture.x, dy = e.clientY - mouseGesture.y;
+          if (mouseGesture.dragged || Math.hypot(dx, dy) > 4) {
+            mouseGesture.dragged = true;
+            rotateCamera(dx, dy);
+            mouseGesture.x = e.clientX; mouseGesture.y = e.clientY;
+          }
+        }
+        return;
+      }
       if (e.pointerId !== camPointerId) return;
       if (touchHintEl) touchHintEl.classList.add('hidden');
-      camYaw -= (e.clientX - camLastX) * 0.008;
-      camPitch = Math.max(0.12, Math.min(0.95, camPitch + (e.clientY - camLastY) * 0.006));
+      rotateCamera(e.clientX - camLastX, e.clientY - camLastY);
       camLastX = e.clientX; camLastY = e.clientY;
     });
-    window.addEventListener('pointerup', (e) => { if (e.pointerId === camPointerId) camPointerId = null; });
-    window.addEventListener('pointercancel', (e) => { if (e.pointerId === camPointerId) camPointerId = null; });
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerId === camPointerId) camPointerId = null;
+      if (e.pointerType === 'mouse' && mouseGesture?.button === e.button) {
+        const { button, dragged } = mouseGesture;
+        mouseGesture = null;
+        if (!dragged && inputMode === 'pc' && state.mode === 'playing' && !state.modalOpen) performAttack(button === 2);
+      }
+    });
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === camPointerId) camPointerId = null;
+      if (e.pointerType === 'mouse') mouseGesture = null;
+    });
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== canvas) mouseGesture = null;
+    });
+    document.addEventListener('pointerlockerror', () => {});
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('wheel', (e) => {
+      if (state.mode !== 'playing' || state.modalOpen || inputMode !== 'pc') return;
+      e.preventDefault();
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+      targetCamDist = Math.max(5, Math.min(12, targetCamDist + delta * 0.008));
+    }, { passive: false });
 
     btnAttackEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(false); });
     btnSpecialEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(true); });
@@ -3514,6 +3660,18 @@
 
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
+      if (k === 'escape') releaseMouse();
+      if (e.target instanceof HTMLElement && e.target.closest('select, input, textarea')) return;
+      if (state.mode === 'playing' && !state.modalOpen && gameKeys.has(k)) setInputMode('pc');
+      if (state.modalOpen) {
+        if (k === 'escape' || k === 'tab') {
+          if (k === 'tab') e.preventDefault();
+          if (state.activeNpc) closeNpcDialog();
+          else { ovStats.classList.remove('visible'); state.modalOpen = false; }
+          showPcHints();
+        }
+        return;
+      }
       keys.add(k);
       if (state.mode !== 'playing') return;
       if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) tryJump(); }
@@ -3522,17 +3680,14 @@
       if (k === 'q') useHpPotion();
       if (k === 'r') useMpPotion();
       if (k === 'e' && nearestNpc && !state.modalOpen) openNpcDialog(nearestNpc);
-      if (k === 'tab') { e.preventDefault(); state.modalOpen ? document.getElementById('btn-close-stats').click() : openStatsModal(); }
-      if (k === 'escape' && state.modalOpen) { closeNpcDialog(); ovStats.classList.remove('visible'); state.modalOpen = false; }
+      if (k === 'tab') { e.preventDefault(); openStatsModal(); }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => {
+      releaseMouse();
       keys.clear();
       camPointerId = null;
-      joyPointerId = null;
-      joyVec.x = 0; joyVec.y = 0;
-      joyBase.classList.remove('active');
-      joyKnob.style.transform = 'translate(0px, 0px)';
+      resetJoystick();
     });
 
     window.addEventListener('resize', () => {
@@ -3665,7 +3820,8 @@
         const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
         const worldX = -nx * cosY - ny * sinY;
         const worldZ = nx * sinY - ny * cosY;
-        moveSpeed = keys.has('shift') ? 9.2 : 6.4;
+        const touchRun = inputMode === 'touch' && Math.hypot(joyVec.x, joyVec.y) > 0.85;
+        moveSpeed = keys.has('shift') || touchRun ? 9.2 : 6.4;
 
         let nextX = player.position.x + worldX * moveSpeed * simDt;
         let nextZ = player.position.z + worldZ * moveSpeed * simDt;
@@ -3776,7 +3932,7 @@
       }
 
       // Câmera orbital + screen shake quadrático
-      const camDist = 8.4;
+      camDist += (targetCamDist - camDist) * (1 - Math.exp(-10 * dt));
       const ty = player.position.y + 1.6;
       const cx = player.position.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
       const cy = ty + Math.sin(camPitch) * camDist;
@@ -4153,12 +4309,8 @@
       }
 
       const btnInt = document.getElementById('btn-interact');
-      if (nearestNpc && !state.modalOpen) {
-        btnInt.style.display = 'block';
-        btnInt.textContent = `[E] ${nearestNpc.name}`;
-      } else {
-        btnInt.style.display = 'none';
-      }
+      btnInt.classList.toggle('available', Boolean(nearestNpc && !state.modalOpen));
+      btnInt.textContent = inputMode === 'touch' ? 'Falar' : '[E] Falar';
 
       renderer.render(scene, camera);
     };
