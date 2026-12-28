@@ -3002,6 +3002,125 @@
       setTimeout(() => el.remove(), 1850);
     };
 
+    // Perfis atmosféricos por área (fogColor harmonizado com bottomColor do céu para transição sem corte)
+    const ATMOSPHERE_PRESETS = {
+      village: {
+        top: 0x2e6dd4, mid: 0x8cc2f5, bottom: 0xf6cfa4,
+        fogColor: 0xf4cea5, fogDensity: 0.0056,
+        sunColor: 0xffe2b3, sunIntensity: 1.52,
+        hemiSky: 0xd6e6ff, hemiGround: 0x6a674f, hemiIntensity: 0.90,
+        rimColor: 0xffd9a0, rimIntensity: 0.55
+      },
+      valley: {
+        top: 0x2b68c9, mid: 0x85bce8, bottom: 0xe6c8a8,
+        fogColor: 0xe2c7aa, fogDensity: 0.0062,
+        sunColor: 0xffdeb0, sunIntensity: 1.44,
+        hemiSky: 0xcbe2f8, hemiGround: 0x5c6852, hemiIntensity: 0.88,
+        rimColor: 0xf5d6a8, rimIntensity: 0.55
+      },
+      caveApproach: {
+        top: 0x1e3c78, mid: 0x4b74a8, bottom: 0x8eaac8,
+        fogColor: 0x8aa6c4, fogDensity: 0.0086,
+        sunColor: 0xd8e8ff, sunIntensity: 1.25,
+        hemiSky: 0xa6c8ef, hemiGround: 0x445666, hemiIntensity: 0.88,
+        rimColor: 0x99dcff, rimIntensity: 0.72
+      },
+      iceDungeon: {
+        top: 0x112547, mid: 0x244875, bottom: 0x4e7aa8,
+        fogColor: 0x4b74a0, fogDensity: 0.0112,
+        sunColor: 0xcbe6ff, sunIntensity: 1.25,
+        hemiSky: 0x8ec8f8, hemiGround: 0x2a3b58, hemiIntensity: 0.96,
+        rimColor: 0x7ee8ff, rimIntensity: 0.95
+      },
+      trollLair: {
+        top: 0x0d0a22, mid: 0x221a47, bottom: 0x3b2c63,
+        fogColor: 0x382a5e, fogDensity: 0.0102,
+        sunColor: 0xd4c9ff, sunIntensity: 1.20,
+        hemiSky: 0x7c72c4, hemiGround: 0x262040, hemiIntensity: 0.98,
+        rimColor: 0xa5b4fc, rimIntensity: 0.92
+      }
+    };
+
+    // Cores pré-alocadas para evitar criação de objetos/GC por frame durante a interpolação
+    const atmoScratch = {
+      top: new THREE.Color(), mid: new THREE.Color(), bottom: new THREE.Color(),
+      fog: new THREE.Color(), sun: new THREE.Color(), hemiSky: new THREE.Color(),
+      hemiGround: new THREE.Color(), rim: new THREE.Color(),
+      cTop: new THREE.Color(), cMid: new THREE.Color(), cBottom: new THREE.Color(),
+      cFog: new THREE.Color(), cSun: new THREE.Color(), cHemiSky: new THREE.Color(),
+      cHemiGround: new THREE.Color(), cRim: new THREE.Color()
+    };
+
+    const blendPreset = (a, b, t) => {
+      const k = Math.max(0, Math.min(1, t));
+      const mixC = (out, hexA, hexB) => out.setHex(hexA).lerp(atmoScratch.cTop.setHex(hexB), k);
+      mixC(atmoScratch.top, a.top, b.top);
+      mixC(atmoScratch.mid, a.mid, b.mid);
+      mixC(atmoScratch.bottom, a.bottom, b.bottom);
+      mixC(atmoScratch.fog, a.fogColor, b.fogColor);
+      mixC(atmoScratch.sun, a.sunColor, b.sunColor);
+      mixC(atmoScratch.hemiSky, a.hemiSky, b.hemiSky);
+      mixC(atmoScratch.hemiGround, a.hemiGround, b.hemiGround);
+      mixC(atmoScratch.rim, a.rimColor, b.rimColor);
+      return {
+        fogDensity: a.fogDensity + (b.fogDensity - a.fogDensity) * k,
+        sunIntensity: a.sunIntensity + (b.sunIntensity - a.sunIntensity) * k,
+        hemiIntensity: a.hemiIntensity + (b.hemiIntensity - a.hemiIntensity) * k,
+        rimIntensity: a.rimIntensity + (b.rimIntensity - a.rimIntensity) * k
+      };
+    };
+
+    const mixPresetIntoScratch = (p, t) => {
+      const k = Math.max(0, Math.min(1, t));
+      atmoScratch.top.lerp(atmoScratch.cTop.setHex(p.top), k);
+      atmoScratch.mid.lerp(atmoScratch.cMid.setHex(p.mid), k);
+      atmoScratch.bottom.lerp(atmoScratch.cBottom.setHex(p.bottom), k);
+      atmoScratch.fog.lerp(atmoScratch.cFog.setHex(p.fogColor), k);
+      atmoScratch.sun.lerp(atmoScratch.cSun.setHex(p.sunColor), k);
+      atmoScratch.hemiSky.lerp(atmoScratch.cHemiSky.setHex(p.hemiSky), k);
+      atmoScratch.hemiGround.lerp(atmoScratch.cHemiGround.setHex(p.hemiGround), k);
+      atmoScratch.rim.lerp(atmoScratch.cRim.setHex(p.rimColor), k);
+    };
+
+    // Atualiza céu, neblina FogExp2 e luzes conforme a posição Z do jogador sem corte seco
+    const updateAtmosphere = (dt, instant = false) => {
+      const pz = player.position.z;
+      let target;
+      if (state.zone === 'boss') {
+        const lairBlend = Math.max(0, Math.min(1, (pz + 10) / 14));
+        target = blendPreset(ATMOSPHERE_PRESETS.iceDungeon, ATMOSPHERE_PRESETS.trollLair, lairBlend);
+      } else {
+        const valleyBlend = Math.max(0, Math.min(1, (-22 - pz) / 16));
+        target = blendPreset(ATMOSPHERE_PRESETS.village, ATMOSPHERE_PRESETS.valley, valleyBlend);
+        const caveBlend = Math.max(0, Math.min(1, (-68 - pz) / 20));
+        if (caveBlend > 0.001) {
+          mixPresetIntoScratch(ATMOSPHERE_PRESETS.caveApproach, caveBlend);
+          target.fogDensity += (ATMOSPHERE_PRESETS.caveApproach.fogDensity - target.fogDensity) * caveBlend;
+          target.sunIntensity += (ATMOSPHERE_PRESETS.caveApproach.sunIntensity - target.sunIntensity) * caveBlend;
+          target.hemiIntensity += (ATMOSPHERE_PRESETS.caveApproach.hemiIntensity - target.hemiIntensity) * caveBlend;
+          target.rimIntensity += (ATMOSPHERE_PRESETS.caveApproach.rimIntensity - target.rimIntensity) * caveBlend;
+        }
+      }
+
+      if (!scene.fog || !scene.fog.isFogExp2) {
+        scene.fog = new THREE.FogExp2(atmoScratch.fog.getHex(), target.fogDensity);
+      }
+
+      const alpha = instant ? 1 : (1 - Math.exp(-2.6 * dt));
+      skyUniforms.topColor.value.lerp(atmoScratch.top, alpha);
+      skyUniforms.midColor.value.lerp(atmoScratch.mid, alpha);
+      skyUniforms.bottomColor.value.lerp(atmoScratch.bottom, alpha);
+      scene.fog.color.lerp(atmoScratch.fog, alpha);
+      scene.fog.density += (target.fogDensity - scene.fog.density) * alpha;
+      sunLight.color.lerp(atmoScratch.sun, alpha);
+      sunLight.intensity += (target.sunIntensity - sunLight.intensity) * alpha;
+      ambientLight.color.lerp(atmoScratch.hemiSky, alpha);
+      ambientLight.groundColor.lerp(atmoScratch.hemiGround, alpha);
+      ambientLight.intensity += (target.hemiIntensity - ambientLight.intensity) * alpha;
+      rimLight.color.lerp(atmoScratch.rim, alpha);
+      rimLight.intensity += (target.rimIntensity - rimLight.intensity) * alpha;
+    };
+
     const setZone = (rawZone, spawnX = 0, spawnZ = -10, yaw = 0) => {
       pendingAttack = null;
       const zoneName = normalizeZone(rawZone);
@@ -3014,18 +3133,6 @@
       moonMesh.visible = zoneName === 'boss';
 
       if (zoneName === 'overworld') {
-        // Clima golden hour conforme docs/guia-de-estilo.md (sol quente + sombras suaves azuladas)
-        skyUniforms.topColor.value.setHex(0x2f6fd6);
-        skyUniforms.midColor.value.setHex(0x8ec5f8);
-        skyUniforms.bottomColor.value.setHex(0xffd7a8);
-        scene.fog = new THREE.FogExp2(0xebd8c3, 0.0072);
-        sunLight.color.setHex(0xffe4b8);
-        sunLight.intensity = 1.5;
-        ambientLight.color.setHex(0xd6e6ff);
-        ambientLight.groundColor.setHex(0x6c6952);
-        ambientLight.intensity = 0.9;
-        rimLight.color.setHex(0xffd9a0);
-        rimLight.intensity = 0.55;
         enemies.filter((e) => e.zone === 'overworld' && !e.dead).forEach((e) => {
           const oldRatio = e.hp / e.stats.maxHP;
           e.stats = computeEnemyStats(e.kind, state.level);
@@ -3034,17 +3141,6 @@
         currentOverworldSubzone = spawnZ < -26 ? 'farm' : 'village';
         document.getElementById('hud-zone').textContent = spawnZ < -26 ? '📍 Vale do Córrego' : '📍 Vila da Padaria';
       } else {
-        skyUniforms.topColor.value.setHex(0x130e2b);
-        skyUniforms.midColor.value.setHex(0x2c2159);
-        skyUniforms.bottomColor.value.setHex(0x523478);
-        scene.fog = new THREE.FogExp2(0x261f4d, 0.015);
-        sunLight.color.setHex(0xd4c9ff);
-        sunLight.intensity = 1.2;
-        ambientLight.color.setHex(0x7c72c4);
-        ambientLight.groundColor.setHex(0x282144);
-        ambientLight.intensity = 0.98;
-        rimLight.color.setHex(0x7ee8ff);
-        rimLight.intensity = 0.95;
         document.getElementById('hud-zone').textContent = '📍 Caverna de Gelo (Dungeon)';
       }
 
@@ -3053,6 +3149,7 @@
       player.rotation.y = yaw;
       camYaw = yaw;
       state.portalCooldown = 1.5;
+      updateAtmosphere(0, true);
       updateHud();
     };
 
@@ -3743,6 +3840,8 @@
       // Uniforms da grama (vento na GPU + fade por distância)
       natureShaderUniforms.uTime.value = now;
       natureShaderUniforms.uCameraPos.value.copy(camera.position);
+      // Atmosfera contínua (neblina, céu e luzes) quando o jogador está explorando
+      if (state.mode === 'playing') updateAtmosphere(dt, false);
 
       // Água anime rolando, nuvens e pétalas sempre vivos
       waterTex.offset.x = (now * 0.14) % 1;
@@ -3836,7 +3935,7 @@
         player.rotation.y = Math.atan2(worldX, worldZ);
         isMoving = true;
 
-        // Atualiza nome da região e atmosfera suavemente ao cruzar a ponte (sem loading!)
+        // Atualiza nome da região ao cruzar a ponte (atmosfera interpolada continuamente em animate())
         if (state.zone === 'overworld') {
           const sub = nextZ < -29 ? 'farm' : 'village';
           if (sub !== currentOverworldSubzone) {
@@ -3844,10 +3943,6 @@
             document.getElementById('hud-zone').textContent = sub === 'farm' ? '📍 Vale do Córrego' : '📍 Vila da Padaria';
             showToast(sub === 'farm' ? 'Vale do Córrego' : 'Vila da Padaria', '#7ee8ff');
           }
-          const caveBlend = Math.max(0, Math.min(1, (-nextZ - 66) / 24));
-          const targetFog = caveBlend > 0.01 ? 0x3b486b : (sub === 'farm' ? 0xbfe8de : 0xcbe8ff);
-          scene.fog.color.lerp(new THREE.Color(targetFog), 1 - Math.exp(-2.2 * dt));
-          scene.fog.density += ((0.0072 + caveBlend * 0.007) - scene.fog.density) * (1 - Math.exp(-2.2 * dt));
         }
       }
 
