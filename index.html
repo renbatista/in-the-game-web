@@ -1724,7 +1724,7 @@
     scene.add(moonMesh);
 
     const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.45);
-    sunLight.position.set(18, 30, 14);
+    sunLight.position.set(28, 16, 18);
     sunLight.castShadow = true;
     sunLight.shadow.bias = -0.0005;
     sunLight.shadow.mapSize.set(1024, 1024);
@@ -3717,6 +3717,51 @@
     };
     buildCaveGraybox(bossGroup);
 
+    // === ILUMINAÇÃO APROVADA: lanternas acesas (portal, praça, ponte, portas) + poucas PointLights reais ===
+    const buildLanterns = (overworldParent, caveParent) => {
+      const postMat = mat(0x2f2824);
+      const glassMat = new THREE.MeshBasicMaterial({ color: 0xffcf6e });
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.22, depthWrite: false });
+      const lanternGroup = new THREE.Group();
+
+      const addLantern = (x, z, h = 2.6) => {
+        const y0 = terrainHeightAt(x, z);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, h, 6), postMat);
+        post.position.set(x, y0 + h * 0.5, z);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 6), postMat);
+        cap.position.set(x, y0 + h + 0.34, z);
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.28), glassMat);
+        bulb.position.set(x, y0 + h + 0.10, z);
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), haloMat);
+        halo.position.set(x, y0 + h + 0.10, z);
+        lanternGroup.add(post, bulb, cap, halo);
+      };
+
+      // 4 na praça, 2 no portal, 2 na cabeceira da ponte, 6 junto às portas das casas
+      [[5.8, 5.8], [-5.8, 5.8], [5.8, -5.8], [-5.8, -5.8]].forEach(([x, z]) => addLantern(x, z, 2.5));
+      [[-3.1, -19.2], [3.1, -19.2]].forEach(([x, z]) => addLantern(x, z, 2.8));
+      [[-3.4, -22.8], [3.4, -22.8]].forEach(([x, z]) => addLantern(x, z, 2.3));
+      [[-2.8, 12.2], [2.8, 12.2], [-11.5, 5.8], [-11.5, -6.2], [11.5, 5.8], [9.6, -8.6]].forEach(([x, z]) => addLantern(x, z, 2.2));
+
+      // Apenas 3 luzes pontuais reais na vila (zero sombra, raio curto — leve no celular!)
+      const pPlaza = new THREE.PointLight(0xffb85c, 2.4, 18, 1.6);
+      pPlaza.position.set(0, 3.4, 0);
+      const pGate = new THREE.PointLight(0xffaa4c, 2.6, 18, 1.6);
+      pGate.position.set(0, 3.8, -20.2);
+      const pBakery = new THREE.PointLight(0xffb85c, 2.0, 15, 1.6);
+      pBakery.position.set(0, 3.0, 12.2);
+      lanternGroup.add(pPlaza, pGate, pBakery);
+      overworldParent.add(lanternGroup);
+
+      // 2 luzes pontuais frias reais dentro da caverna (labirinto + Arena do Troll)
+      const cMaze = new THREE.PointLight(0x67e8f9, 2.8, 22, 1.5);
+      cMaze.position.set(10, 4.0, -18);
+      const cArena = new THREE.PointLight(0x7dd3fc, 3.4, 30, 1.3);
+      cArena.position.set(0, 5.5, 24);
+      caveParent.add(cMaze, cArena);
+    };
+    buildLanterns(villageGroup, bossGroup);
+
     const bSparks = createAmbientParticles(bossGroup, 110, 24, 12, 0x7dd3fc, 0.30);
     bSparks.position.set(0, 0, -6);
 
@@ -4735,21 +4780,21 @@
       setTimeout(() => el.remove(), 1850);
     };
 
-    // Perfis atmosféricos por área (fogColor harmonizado com bottomColor do céu para transição sem corte)
+    // Perfis atmosféricos aprovados: entardecer quente na vila/floresta, frio/azulado na caverna
     const ATMOSPHERE_PRESETS = {
       village: {
-        top: 0x2e6dd4, mid: 0x8cc2f5, bottom: 0xf6cfa4,
-        fogColor: 0xf4cea5, fogDensity: 0.0056,
-        sunColor: 0xffe2b3, sunIntensity: 1.52,
-        hemiSky: 0xd6e6ff, hemiGround: 0x6a674f, hemiIntensity: 0.90,
-        rimColor: 0xffd9a0, rimIntensity: 0.55
+        top: 0x264896, mid: 0xd98a5b, bottom: 0xffb86c,
+        fogColor: 0xf2b982, fogDensity: 0.0052,
+        sunColor: 0xffbe7a, sunIntensity: 1.68,
+        hemiSky: 0xd9a88c, hemiGround: 0x52463a, hemiIntensity: 0.84,
+        rimColor: 0xffc682, rimIntensity: 0.68
       },
       valley: {
-        top: 0x2b68c9, mid: 0x85bce8, bottom: 0xe6c8a8,
-        fogColor: 0xe2c7aa, fogDensity: 0.0062,
-        sunColor: 0xffdeb0, sunIntensity: 1.44,
-        hemiSky: 0xcbe2f8, hemiGround: 0x5c6852, hemiIntensity: 0.88,
-        rimColor: 0xf5d6a8, rimIntensity: 0.55
+        top: 0x23448c, mid: 0xc9825c, bottom: 0xf2ae6e,
+        fogColor: 0xe6ad7c, fogDensity: 0.0056,
+        sunColor: 0xffba78, sunIntensity: 1.60,
+        hemiSky: 0xcca492, hemiGround: 0x4b483d, hemiIntensity: 0.82,
+        rimColor: 0xffc285, rimIntensity: 0.64
       },
       caveApproach: {
         top: 0x1e3c78, mid: 0x4b74a8, bottom: 0x8eaac8,
@@ -5614,7 +5659,7 @@
       // Céu e mapa de sombras acompanham o jogador ao longo da floresta de 186u
       skyDome.position.set(player.position.x, 0, player.position.z);
       if (state.zone === 'overworld') {
-        sunLight.position.set(player.position.x + 18, 30, player.position.z + 14);
+        sunLight.position.set(player.position.x + 28, 16, player.position.z + 18);
         sunLight.target.position.set(player.position.x, 0, player.position.z);
       }
       // Atmosfera contínua (neblina, céu e luzes) quando o jogador está explorando
