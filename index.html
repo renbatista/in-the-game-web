@@ -2522,32 +2522,40 @@
       return clampOverworldBounds(nx, nz, radius, previous);
     };
 
-    // Clamping de colisão da Dungeon de Gelo (Entrada → Corredor Curvo → Arena)
-    const clampDungeonPosition = (x, z, radius = 0.55) => {
-      let nx = x, nz = z;
-      if (nz < -43.5 + radius) nz = -43.5 + radius;
-      if (nz > 24.0 - radius) nz = 24.0 - radius;
+    // GRAYBOX: união exata das salas e corredores da caverna fechada + arena circular do Troll
+    const DUNGEON_RECTS = [
+      { minX: -6.0, maxX:  6.0, minZ: -44.0, maxZ: -33.6 }, // Câmara de Entrada
+      { minX: -4.0, maxX:  4.0, minZ: -34.2, maxZ: -21.6 }, // Corredor 1 (Norte)
+      { minX: -4.2, maxX: 14.0, minZ: -22.0, maxZ: -14.0 }, // Curva Leste
+      { minX: -14.0, maxX: -3.8, minZ: -22.0, maxZ: -15.0 }, // Nicho Oeste (cristal)
+      { minX:  6.0, maxX: 14.0, minZ: -14.4, maxZ:  -1.6 }, // Corredor 2 (Norte)
+      { minX: -4.2, maxX: 14.0, minZ:  -2.0, maxZ:   6.0 }, // Curva Oeste de volta ao eixo
+      { minX: -4.5, maxX:  4.5, minZ:   5.6, maxZ:  12.5 }  // Entrada da Arena
+    ];
+    const ARENA_CENTER = { x: 0, z: 24 };
+    const ARENA_RADIUS = 14.5;
 
-      if (nz <= -34.0) {
-        // Câmara de Entrada
-        const hw = 5.4 - radius;
-        if (nx < -hw) nx = -hw;
-        if (nx > hw) nx = hw;
-      } else if (nz <= -3.0) {
-        // Corredor Curvo de 28 m
-        const cx = dungeonCenterX(Math.min(nz, -6));
-        const hw = 3.85 - radius;
-        if (nx < cx - hw) nx = cx - hw;
-        if (nx > cx + hw) nx = cx + hw;
-      } else {
-        // Arena circular do Troll Chefe (centro 0, 10, raio 14.2 m)
-        const dx = nx;
-        const dz = nz - 10;
-        const r = Math.hypot(dx, dz);
-        const maxR = 14.0 - radius;
-        if (r > maxR) { nx = (dx / r) * maxR; nz = 10 + (dz / r) * maxR; }
+    // Clamping de colisão da Caverna fechada (projeção no ponto mais próximo da união de salas)
+    const clampDungeonPosition = (x, z, radius = 0.55) => {
+      let bestX = x, bestZ = z, bestDist = Infinity;
+      for (const r of DUNGEON_RECTS) {
+        const cx = Math.max(r.minX + radius, Math.min(r.maxX - radius, x));
+        const cz = Math.max(r.minZ + radius, Math.min(r.maxZ - radius, z));
+        const d = Math.hypot(x - cx, z - cz);
+        if (d < 0.0001) return { x, z };
+        if (d < bestDist) { bestDist = d; bestX = cx; bestZ = cz; }
       }
-      return { x: nx, z: nz };
+      // Arena circular do Troll em (0, 24)
+      const adx = x - ARENA_CENTER.x;
+      const adz = z - ARENA_CENTER.z;
+      const ar = Math.hypot(adx, adz);
+      const maxR = ARENA_RADIUS - radius;
+      if (ar <= maxR) return { x, z };
+      const acx = ARENA_CENTER.x + (adx / ar) * maxR;
+      const acz = ARENA_CENTER.z + (adz / ar) * maxR;
+      const ad = Math.hypot(x - acx, z - acz);
+      if (ad < bestDist) { bestX = acx; bestZ = acz; }
+      return { x: bestX, z: bestZ };
     };
 
     const bridgeRailBoxes = [
@@ -3093,44 +3101,147 @@
     };
     buildVillageWallGraybox(villageGroup);
 
-    // --- DUNGEON DE GELO (Câmara de Entrada → Corredor Curvo → Arena do Troll) ---
-    const dungeonFloorMat = mat(0x2d3048);
-    const dEntryFloor = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.3, 11.2), dungeonFloorMat);
-    dEntryFloor.position.set(0, -0.15, -39.2);
-    dEntryFloor.receiveShadow = true;
-    bossGroup.add(dEntryFloor);
+    // GRAYBOX: caverna fechada de pedra escura — labirinto até a Arena do Troll (substituir na modelagem final)
+    const buildCaveGraybox = (parent) => {
+      const g = new THREE.Group();
+      const floorMat = mat(0x2d324a);
+      const wallMat = mat(0x1f2336);
+      const archMat = mat(0x2a2f46);
+      const torchWood = mat(0x6e4a2e);
+      const torchFlame = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+      const crystalMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+      const wallH = 6.2;
 
-    // Lajes orgânicas ao longo do corredor curvo (z ∈ [-34, -6])
-    for (let z = -33.5; z <= -6.0; z += 1.65) {
-      const cx = dungeonCenterX(z);
-      const nextCx = dungeonCenterX(z + 1.65);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.32, 2.05), mat(z % 3.3 < 1.6 ? 0x323752 : 0x2a2e46));
-      slab.position.set(cx, -0.15, z);
-      slab.rotation.y = Math.atan2(nextCx - cx, 1.65);
-      slab.receiveShadow = true;
-      bossGroup.add(slab);
-    }
+      const addFloor = (minX, maxX, minZ, maxZ, tint = 0x2d324a) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, 0.34, maxZ - minZ), mat(tint));
+        m.position.set((minX + maxX) * 0.5, -0.17, (minZ + maxZ) * 0.5);
+        m.receiveShadow = true;
+        g.add(m);
+      };
 
-    // Arena circular do Troll Chefe (centro 0, 10)
-    const arenaFloor = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 15.6, 0.34, 40), mat(0x2c304b));
-    arenaFloor.position.set(0, -0.17, 10);
-    arenaFloor.receiveShadow = true;
-    bossGroup.add(arenaFloor);
+      const addWall = (x1, z1, x2, z2, h = wallH, thick = 1.4) => {
+        const dx = x2 - x1, dz = z2 - z1;
+        const len = Math.hypot(dx, dz) + thick * 0.4;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), wallMat);
+        m.position.set((x1 + x2) * 0.5, h * 0.5, (z1 + z2) * 0.5);
+        m.rotation.y = -Math.atan2(dz, dx);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        g.add(m);
+      };
 
-    const runeDisc = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.4, 0.16, 36), mat(0x3f548c));
-    runeDisc.position.set(0, 0.04, 10);
-    runeDisc.receiveShadow = true;
-    bossGroup.add(runeDisc);
-    const runeRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.2, 9.2, 40),
-      new THREE.MeshBasicMaterial({ color: 0x64baff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-    );
-    runeRing.rotation.x = -Math.PI / 2;
-    runeRing.position.set(0, 0.14, 10);
-    bossGroup.add(runeRing);
+      const addTorch = (x, z) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.3, 6), torchWood);
+        post.position.set(x, 1.15, z);
+        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), torchFlame);
+        flame.position.set(x, 2.45, z);
+        g.add(post, flame);
+      };
 
-    const bSparks = createAmbientParticles(bossGroup, 110, 22, 12, 0x7dd3fc, 0.30);
-    bSparks.position.set(0, 0, 4);
+      const addCrystal = (x, z, s = 1.0) => {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.55 * s, 2.1 * s, 5), crystalMat);
+        c.position.set(x, 1.0 * s, z);
+        g.add(c);
+      };
+
+      // Pisos das salas e corredores (coincidem 1:1 com DUNGEON_RECTS)
+      addFloor(-6.2, 6.2, -44.2, -33.6, 0x2f3550);   // Entrada
+      addFloor(-4.2, 4.2, -34.2, -21.6, 0x2b3048);   // Corredor 1
+      addFloor(-4.2, 14.2, -22.2, -13.8, 0x313652);  // Curva Leste
+      addFloor(-14.2, -3.8, -22.2, -14.8, 0x293250); // Nicho Oeste
+      addFloor(5.8, 14.2, -14.4, -1.6, 0x2b3048);    // Corredor 2
+      addFloor(-4.2, 14.2, -2.2, 6.2, 0x313652);     // Curva Oeste
+      addFloor(-4.7, 4.7, 5.6, 12.6, 0x2f3550);      // Entrada da Arena
+
+      // Paredes externas exatas (nenhuma parede atravessa passagem aberta!)
+      addWall(-6.5, -44.5, 6.5, -44.5);              // Fundo da entrada
+      addWall(-6.5, -44.5, -6.5, -33.6);             // Oeste entrada
+      addWall(6.5, -44.5, 6.5, -33.6);               // Leste entrada
+      addWall(-6.5, -33.6, -4.4, -33.6);             // Ombro O entrada
+      addWall(4.4, -33.6, 6.5, -33.6);               // Ombro L entrada
+      addWall(-4.5, -33.6, -4.5, -22.0);             // Oeste corredor 1
+      addWall(4.5, -33.6, 4.5, -22.0);               // Leste corredor 1
+      addWall(-14.5, -22.4, 14.5, -22.4);            // Sul nicho + curva leste
+      addWall(-14.5, -22.4, -14.5, -14.5);           // Fundo nicho oeste
+      addWall(-14.5, -14.5, 5.8, -14.5);             // Norte nicho + trecho curva
+      addWall(14.5, -22.4, 14.5, 6.2);               // Leste curva leste + corredor 2 + curva oeste
+      addWall(5.6, -14.5, 5.6, -2.2);                // Oeste corredor 2
+      addWall(-4.5, -2.3, 5.8, -2.3);                // Sul curva oeste
+      addWall(-4.6, -2.3, -4.6, 12.2);               // Oeste curva oeste + entrada arena
+      addWall(4.8, 6.2, 14.5, 6.2);                  // Norte curva oeste
+      addWall(4.8, 6.2, 4.8, 12.2);                  // Leste entrada arena
+
+      // Arena circular do Troll Chefe em (0, 24), raio 15m
+      const arenaFloor = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 16.0, 0.34, 40), floorMat);
+      arenaFloor.position.set(0, -0.17, 24);
+      arenaFloor.receiveShadow = true;
+      g.add(arenaFloor);
+
+      const runeDisc = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.4, 0.16, 36), mat(0x3f548c));
+      runeDisc.position.set(0, 0.04, 24);
+      runeDisc.receiveShadow = true;
+      g.add(runeDisc);
+      const runeRing = new THREE.Mesh(
+        new THREE.RingGeometry(4.2, 9.2, 40),
+        new THREE.MeshBasicMaterial({ color: 0x64baff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      );
+      runeRing.rotation.x = -Math.PI / 2;
+      runeRing.position.set(0, 0.14, 24);
+      g.add(runeRing);
+
+      // Paredões fechando a arena do Troll (abertura norte para a entrada em z≈9.5)
+      for (let i = 0; i < 20; i++) {
+        const ang = (i / 20) * Math.PI * 2;
+        const wx = Math.cos(ang) * 15.6;
+        const wz = 24 + Math.sin(ang) * 15.6;
+        if (wz < 11.2 && Math.abs(wx) < 5.0) continue;
+        const blk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.8, 2.0), wallMat);
+        blk.position.set(wx, 3.4, wz);
+        blk.rotation.y = -ang + Math.PI * 0.5;
+        blk.castShadow = true;
+        g.add(blk);
+      }
+
+      // Arcos simples de teto/entrada no labirinto (deixa a câmera 3ª pessoa legível)
+      for (const [ax, az, rot] of [[0, -34, 0], [0, -22, 0], [10, -14, 0], [10, -2, 0], [0, 6.2, 0]]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.1, 1.4), archMat);
+        beam.position.set(ax, wallH + 0.3, az);
+        beam.rotation.y = rot;
+        g.add(beam);
+      }
+
+      // Tochas e cristais guiando cada curva sem cegar no celular
+      [[-4.8, -36], [4.8, -36], [-3.2, -26], [3.2, -26], [12.8, -18], [12.8, -8], [7.2, -8], [-3.2, 2], [3.6, 8], [-3.6, 8]]
+        .forEach(([tx, tz]) => addTorch(tx, tz));
+      addCrystal(-12.2, -18.5, 1.35);
+      addCrystal(12.2, -20.5, 1.0);
+      addCrystal(12.4, 4.2, 1.1);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        addCrystal(Math.cos(ang) * 13.6, 24 + Math.sin(ang) * 13.6, 1.25);
+        addTorch(Math.cos(ang + 0.24) * 13.0, 24 + Math.sin(ang + 0.24) * 13.0);
+      }
+
+      // Boca da caverna em GRAYBOX na saída da floresta (visível de longe na chegada da trilha!)
+      const mouth = new THREE.Group();
+      mouth.position.set(0, 0, -222.2);
+      const mLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), wallMat);
+      mLeft.position.set(-5.8, 4.6, 0);
+      const mRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 9.2, 4.8), wallMat);
+      mRight.position.set(5.8, 4.6, 0);
+      const mTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 4.0, 5.2), archMat);
+      mTop.position.set(0, 10.6, 0);
+      const mBack = new THREE.Mesh(new THREE.BoxGeometry(9.0, 9.0, 1.2), mat(0x0b0e18));
+      mBack.position.set(0, 4.5, -2.2);
+      mouth.add(mLeft, mRight, mTop, mBack);
+      villageGroup.add(mouth);
+
+      parent.add(g);
+    };
+    buildCaveGraybox(bossGroup);
+
+    const bSparks = createAmbientParticles(bossGroup, 110, 24, 12, 0x7dd3fc, 0.30);
+    bSparks.position.set(0, 0, -6);
 
     // --- CARREGADOR DOS 10 ASSETS 3D REAIS DE AMBIENTAÇÃO (./assets/env/*.glb) ---
     const ENV_PATHS = {
@@ -3237,40 +3348,9 @@
         placeEnv(templates, 'cristal', villageGroup, -4.6, -219.2, 0.6, 0.85);
         placeEnv(templates, 'cristal', villageGroup,  4.6, -219.2, -0.5, 0.85);
 
-        // === DUNGEON DE GELO (Câmara de Entrada + Corredor Curvo + Arena do Chefe) ===
+        // === DUNGEON DE GELO (portais e referências sobre o labirinto GRAYBOX) ===
         placeEnv(templates, 'portal', bossGroup, 0, -43.2, 0, 0.92);
-        placeEnv(templates, 'portal', bossGroup, 0, -5.8, 0, 1.25);
-
-        // Paredes rochosas, pilares com chamas azuis e cristais ao longo do corredor curvo
-        for (let i = 0; i < 8; i++) {
-          const z = -32.5 + i * 3.4;
-          const cx = dungeonCenterX(z);
-          placeEnv(templates, 'rocha', bossGroup, cx - 5.9, z, i * 0.7, 1.85, { tintHex: 0x52577a });
-          placeEnv(templates, 'rocha', bossGroup, cx + 5.9, z, i * 1.1, 1.85, { tintHex: 0x52577a });
-          if (i % 2 === 0) {
-            placeEnv(templates, 'pilar', bossGroup, cx - 4.15, z, 0, 0.95);
-            placeEnv(templates, 'pilar', bossGroup, cx + 4.15, z, Math.PI, 0.95);
-          } else {
-            placeEnv(templates, 'cristal', bossGroup, cx - 4.25, z, i * 0.5, 0.92);
-            placeEnv(templates, 'cristal', bossGroup, cx + 4.25, z, -i * 0.4, 0.92);
-          }
-        }
-
-        // Perímetro rochoso + 6 pilares & cristais cercando a Arena do Troll Chefe
-        for (let i = 0; i < 18; i++) {
-          const ang = (i / 18) * Math.PI * 2;
-          const rx = Math.cos(ang) * 16.5;
-          const rz = 10 + Math.sin(ang) * 16.5;
-          if (rz < -3.5 && Math.abs(rx) < 5.0) continue; // mantém o pórtico aberto!
-          placeEnv(templates, 'rocha', bossGroup, rx, rz, ang, 2.0 + (i % 2) * 0.45, { tintHex: 0x4b5175 });
-        }
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-          const px = Math.cos(ang) * 12.6;
-          const pz = 10 + Math.sin(ang) * 12.6;
-          placeEnv(templates, 'pilar', bossGroup, px, pz, -ang, 1.15);
-          placeEnv(templates, 'cristal', bossGroup, Math.cos(ang + 0.14) * 13.8, 10 + Math.sin(ang + 0.14) * 13.8, ang, 1.1);
-        }
+        placeEnv(templates, 'portal', bossGroup, 0, 6.2, 0, 1.25);
       };
 
       entries.forEach(([key, url]) => {
@@ -3836,10 +3916,10 @@
     createEnemy('demon', 'overworld', 12, -196);
     createEnemy('demon', 'overworld', 0, -208);
 
-    // Guardas da Dungeon de Gelo (no corredor curvo) + Chefe Troll na Arena
-    createEnemy('goblin', 'boss', dungeonCenterX(-24), -24);
-    createEnemy('demon', 'boss', dungeonCenterX(-14), -14);
-    createEnemy('troll', 'boss', 0, 14);
+    // Guardas da Caverna fechada (curva Leste + corredor Norte) + Troll Chefe na Arena (0, 27)
+    createEnemy('goblin', 'boss', 9, -18);
+    createEnemy('demon', 'boss', 10, -6);
+    createEnemy('troll', 'boss', 0, 27);
 
     // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
     const ENEMY_GLB_CONFIG = {
@@ -4012,16 +4092,16 @@
       },
       iceDungeon: {
         top: 0x112547, mid: 0x244875, bottom: 0x4e7aa8,
-        fogColor: 0x4b74a0, fogDensity: 0.0112,
-        sunColor: 0xcbe6ff, sunIntensity: 1.25,
-        hemiSky: 0x8ec8f8, hemiGround: 0x2a3b58, hemiIntensity: 0.96,
+        fogColor: 0x4b74a0, fogDensity: 0.0092,
+        sunColor: 0xcbe6ff, sunIntensity: 1.32,
+        hemiSky: 0x8ec8f8, hemiGround: 0x2f4364, hemiIntensity: 1.05,
         rimColor: 0x7ee8ff, rimIntensity: 0.95
       },
       trollLair: {
         top: 0x0d0a22, mid: 0x221a47, bottom: 0x3b2c63,
-        fogColor: 0x382a5e, fogDensity: 0.0102,
-        sunColor: 0xd4c9ff, sunIntensity: 1.20,
-        hemiSky: 0x7c72c4, hemiGround: 0x262040, hemiIntensity: 0.98,
+        fogColor: 0x382a5e, fogDensity: 0.0085,
+        sunColor: 0xd4c9ff, sunIntensity: 1.28,
+        hemiSky: 0x7c72c4, hemiGround: 0x2d264b, hemiIntensity: 1.08,
         rimColor: 0xa5b4fc, rimIntensity: 0.92
       }
     };
@@ -4072,7 +4152,7 @@
       const pz = player.position.z;
       let target;
       if (state.zone === 'boss') {
-        const lairBlend = Math.max(0, Math.min(1, (pz + 10) / 14));
+        const lairBlend = Math.max(0, Math.min(1, (pz - 4) / 12));
         target = blendPreset(ATMOSPHERE_PRESETS.iceDungeon, ATMOSPHERE_PRESETS.trollLair, lairBlend);
       } else {
         const valleyBlend = Math.max(0, Math.min(1, (-22 - pz) / 16));
