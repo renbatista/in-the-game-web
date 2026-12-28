@@ -1948,6 +1948,8 @@
     };
 
     // Métricas globais para prova de performance no navegador
+    // Debug: ?debug=1 ativa badge FPS/DC/TRIS e tecla T para câmera top-down
+    let debugTopDown = false;
     window.__npcDebug = { count: 0, converted: 0, loadMs: 0, scaleFactor: 0, rawHeight: 0, fps: 0, drawCalls: 0, triangles: 0, npcs: [] };
     const showPerfReadout = new URLSearchParams(window.location.search).has('debug');
     const perfReadoutEl = document.getElementById('perf-readout');
@@ -2455,9 +2457,9 @@
       return height;
     };
 
-    // Mantém o centro do corpo dentro das margens e dos corrimãos, inclusive no ar.
+    // Mantém o centro do corpo dentro das margens, dos muros da vila e dos corrimãos, inclusive no ar.
     const clampOverworldBounds = (x, z, radius, previous) => {
-      let nx = x, nz = Math.max(-90.5 + radius, Math.min(21.5 - radius, z));
+      let nx = x, nz = Math.max(-90.5 + radius, Math.min(21.1 - radius, z));
       const halfWidth = 3.07 - radius;
       // Na margem do vale, o acesso lateral termina na água e na face externa do corrimão.
       const outerRail = 3.56 + radius;
@@ -2469,13 +2471,19 @@
         const maxX = nz < -83 ? 8.5 : 28 - radius;
         return { x: Math.max(-maxX, Math.min(maxX, nx)), z: nz };
       }
-      if (nz >= -35.75 && nz < -17) {
+      // Faixa do muro sul da vila (z ≈ -21): saída única pelo vão do portal (|x| <= 3.07 - r)
+      const inPortalLane = Math.abs(nx) <= halfWidth;
+      if (nz >= -22.5 && nz <= -20.0 && !inPortalLane) {
+        if (previous && previous.z > -20.9) nz = -20.2 + radius;
+        else nz = -22.2 - radius;
+      }
+      if (nz >= -35.75 && nz < -22.0) {
         if (previous && previous.z < -35.75 && Math.abs(previous.x) <= halfWidth + 0.15) {
           nx = Math.max(-halfWidth, Math.min(halfWidth, nx));
           return { x: nx, z: nz };
         } else if (previous && previous.z < -35.75 && Math.abs(nx) > halfWidth) {
           nz = -35.75 - 0.001;
-        } else if (nz <= -22.25 || Math.abs(nx) <= halfWidth) {
+        } else if (nz <= -22.25 || inPortalLane) {
           nx = Math.max(-halfWidth, Math.min(halfWidth, nx));
           return { x: nx, z: nz };
         }
@@ -2484,9 +2492,13 @@
         const maxX = nz < -83 ? 8.5 : 28 - radius;
         nx = Math.max(-maxX, Math.min(maxX, nx));
       } else {
-        const maxR = 21.2 - radius;
-        const r = Math.hypot(nx, nz);
-        if (r > maxR) { nx *= maxR / r; nz *= maxR / r; }
+        // Interior da vila murada (x ∈ [-22, 22], z ∈ [-21, 22]) — colisão na face interna do muro
+        const innerX = 21.1 - radius;
+        const innerN = 21.1 - radius;
+        const innerS = -20.1 + radius;
+        nx = Math.max(-innerX, Math.min(innerX, nx));
+        if (nz > innerN) nz = innerN;
+        if (!inPortalLane && nz < innerS) nz = innerS;
       }
       return { x: nx, z: nz };
     };
@@ -2919,8 +2931,79 @@
       { x: -4.6, z: -88.2, r: 0.85 }, // Cristais laterais
       { x: 4.6, z: -88.2, r: 0.85 },
       { x: -4.3, z: -90.5, r: 0.85 }, // Pés do arco, passagem central livre
-      { x: 4.3, z: -90.5, r: 0.85 }
+      { x: 4.3, z: -90.5, r: 0.85 },
+      { x: -4.0, z: -21.0, r: 1.55 }, // GRAYBOX: torre oeste do portal da vila
+      { x: 4.0, z: -21.0, r: 1.55 }   // GRAYBOX: torre leste do portal da vila
     );
+
+    // GRAYBOX: muro completo da vila com 4 torres de canto e 1 portal alinhado com a rua e ponte (substituir na modelagem final)
+    const buildVillageWallGraybox = (parent) => {
+      const g = new THREE.Group();
+      const wallMat = mat(0x9b958d);
+      const towerMat = mat(0x8d8882);
+      const roofMat = mat(0xb85042);
+      const trimMat = mat(0x6e6963);
+      const wallH = 4.2;
+      const wallT = 1.6;
+
+      const addWallSeg = (x, z, w, d) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
+        m.position.set(x, wallH * 0.5, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        g.add(m);
+        // Ameias simples no topo do muro
+        const alongX = w >= d;
+        const len = alongX ? w : d;
+        const step = 3.2;
+        const count = Math.max(1, Math.floor(len / step));
+        for (let i = 0; i < count; i++) {
+          const off = -len * 0.5 + (i + 0.5) * (len / count);
+          const merlon = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 1.2 : wallT * 0.9, 0.75, alongX ? wallT * 0.9 : 1.2), trimMat);
+          merlon.position.set(alongX ? x + off : x, wallH + 0.375, alongX ? z : z + off);
+          g.add(merlon);
+        }
+      };
+
+      const addTower = (x, z, r = 2.1, h = 6.2) => {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, h, 10), towerMat);
+        body.position.set(x, h * 0.5, z);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 1.28, 3.0, 10), roofMat);
+        cap.position.set(x, h + 1.5, z);
+        cap.castShadow = true;
+        g.add(cap);
+      };
+
+      // Muro Norte, Oeste, Leste e Sul (Sul aberto apenas no vão central do portal)
+      addWallSeg(0, 22, 44, wallT);
+      addWallSeg(-22, 0.5, wallT, 43);
+      addWallSeg(22, 0.5, wallT, 43);
+      addWallSeg(-12.8, -21, 18.4, wallT);
+      addWallSeg(12.8, -21, 18.4, wallT);
+
+      // 4 torres de canto
+      addTower(-22, 22, 2.2, 6.4);
+      addTower(22, 22, 2.2, 6.4);
+      addTower(-22, -21, 2.2, 6.4);
+      addTower(22, -21, 2.2, 6.4);
+
+      // Portal único alinhado com a rua principal (x=0) e a ponte (z=-29)
+      addTower(-4.0, -21, 1.55, 6.6);
+      addTower(4.0, -21, 1.55, 6.6);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.6, 2.2), wallMat);
+      lintel.position.set(0, 5.4, -21);
+      lintel.castShadow = true;
+      g.add(lintel);
+      const archBanner = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.65, 2.4), roofMat);
+      archBanner.position.set(0, 6.4, -21);
+      g.add(archBanner);
+
+      parent.add(g);
+    };
+    buildVillageWallGraybox(villageGroup);
 
     // --- DUNGEON DE GELO (Câmara de Entrada → Corredor Curvo → Arena do Troll) ---
     const dungeonFloorMat = mat(0x2d3048);
@@ -4581,6 +4664,7 @@
       }
       keys.add(k);
       if (state.mode !== 'playing') return;
+      if (showPerfReadout && k === 't' && !e.repeat) { debugTopDown = !debugTopDown; return; }
       if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) tryJump(); }
       if (k === 'f') performAttack(false);
       if (k === 'c') performAttack(true);
@@ -4807,15 +4891,21 @@
         if (b.life <= 0) { scene.remove(b.mesh); bursts.splice(i, 1); }
       }
 
-      // Câmera orbital + screen shake quadrático
+      // Câmera orbital + screen shake quadrático (ou vista top-down com tecla T em ?debug=1)
       camDist += (targetCamDist - camDist) * (1 - Math.exp(-10 * dt));
       const ty = player.position.y + 1.6;
-      const cx = player.position.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-      const cy = ty + Math.sin(camPitch) * camDist;
-      const cz = player.position.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-      camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-10 * dt));
-      constrainGameplayCamera(new THREE.Vector3(player.position.x, ty, player.position.z), camera.position);
-      camera.lookAt(player.position.x, ty, player.position.z);
+      if (debugTopDown) {
+        const topH = state.zone === 'boss' ? 78 : (player.position.z < -30 ? 185 : 72);
+        camera.position.set(player.position.x, topH, player.position.z + 0.01);
+        camera.lookAt(player.position.x, 0, player.position.z);
+      } else {
+        const cx = player.position.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        const cy = ty + Math.sin(camPitch) * camDist;
+        const cz = player.position.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+        camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-10 * dt));
+        constrainGameplayCamera(new THREE.Vector3(player.position.x, ty, player.position.z), camera.position);
+        camera.lookAt(player.position.x, ty, player.position.z);
+      }
       if (camShakeTrauma > 0) {
         const shake = camShakeTrauma * camShakeTrauma * 0.35;
         camera.position.x += (Math.random() * 2 - 1) * shake;
