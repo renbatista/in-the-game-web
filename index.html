@@ -2916,14 +2916,16 @@
     const fLeaves = createAmbientParticles(farmGroup, 95, 34, 10, 0xfef08a, 0.25);
     farmGroup.position.set(0, 0, -60);
 
-    // Colisores fixos alinhados aos assets 3D reais da Vila e do Vale
+    // Colisores fixos alinhados às fileiras de casas, praça livre e portal da Vila + Vale
     overworldColliders.push(
-      { x: 0, z: 0, r: 2.9 },          // Fonte
-      { x: 0, z: 14, r: 3.3 },         // Padaria
-      { x: -14, z: 6, r: 3.1 },        // Pousada
-      { x: 14, z: 8, r: 3.0 },         // Casa Azul
-      { x: -13, z: -9, r: 3.0 },       // Casa Amarela
-      { x: 10.5, z: -2.5, r: 2.3 },    // Barraca da Mercadora
+      { x: 0, z: 0, r: 2.9 },          // Fonte (praça central livre)
+      { x: 0, z: 15.5, r: 3.3 },       // Padaria (fileira norte)
+      { x: -12.5, z: 14.5, r: 3.0 },   // Casa NO (fileira norte)
+      { x: 12.5, z: 14.5, r: 3.0 },    // Casa NE (fileira norte)
+      { x: -14.5, z: 3.5, r: 3.1 },    // Pousada (fileira oeste)
+      { x: -14.5, z: -8.5, r: 3.0 },   // Casa SO (fileira oeste)
+      { x: 14.5, z: 3.5, r: 3.0 },     // Casa Leste (fileira leste)
+      { x: 12.5, z: -8.5, r: 2.3 },    // Barraca / Mercado (canto sudeste)
       { x: -16, z: -42, r: 3.1 },      // Moinho
       { x: 18, z: -46, r: 3.1 },       // Casa do Vale
       { x: -7.2, z: -91.5, r: 3.1 },  // Rochas junto ao portal
@@ -3103,15 +3105,35 @@
       let remaining = entries.length;
 
       const populateWorld = () => {
-        // === OVERWORLD: VILA DA PADARIA ===
+        // === OVERWORLD: VILA DA PADARIA (praça central livre + casas em fileiras viradas para a rua) ===
         const fonteObj = placeEnv(templates, 'fonte', villageGroup, 0, 0, 0, 1.0);
         if (fonteObj) dynamicProps.crystal = fonteObj.getObjectByName('Crystal') || null;
 
-        placeEnv(templates, 'casa', villageGroup, 0, 14, Math.PI, 1.12);                             // Padaria (destaque)
-        placeEnv(templates, 'casa', villageGroup, -14, 6, Math.PI * 0.42, 0.98, { tintHex: 0xffe4ec }); // Pousada
-        placeEnv(templates, 'casa', villageGroup, 14, 8, -Math.PI * 0.42, 0.96, { tintHex: 0xd9ecff }); // Casa Azul
-        placeEnv(templates, 'casa', villageGroup, -13, -9, Math.PI * 0.65, 0.92, { tintHex: 0xfff5c9 }); // Casa Amarela
-        placeEnv(templates, 'barraca', villageGroup, 10.5, -2.5, -Math.PI * 0.5, 1.05);
+        // Fileira Norte (viradas para a praça / sul)
+        placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10);                              // Padaria
+        placeEnv(templates, 'casa', villageGroup, -12.5, 14.5, Math.PI, 0.94, { tintHex: 0xffe4ec });   // Casa NO
+        placeEnv(templates, 'casa', villageGroup, 12.5, 14.5, Math.PI, 0.94, { tintHex: 0xd9ecff });    // Casa NE
+        // Fileira Oeste (viradas para o leste / rua principal)
+        placeEnv(templates, 'casa', villageGroup, -14.5, 3.5, Math.PI * 0.5, 0.98, { tintHex: 0xffe4ec });  // Pousada
+        placeEnv(templates, 'casa', villageGroup, -14.5, -8.5, Math.PI * 0.5, 0.92, { tintHex: 0xfff5c9 }); // Casa SO
+        // Fileira Leste (viradas para o oeste / rua principal) + mercado no canto sudeste
+        placeEnv(templates, 'casa', villageGroup, 14.5, 3.5, -Math.PI * 0.5, 0.95, { tintHex: 0xd9ecff });  // Casa Leste
+        placeEnv(templates, 'barraca', villageGroup, 12.5, -8.5, -Math.PI * 0.5, 1.05);                     // Mercado
+
+        // GRAYBOX: props simples do mercado no canto sudeste (caixotes e barris sem bloquear o caminho)
+        const marketProps = new THREE.Group();
+        const crateMat = mat(0x9a6d43);
+        const barrelMat = mat(0x7c5330);
+        const crate1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 1.1), crateMat);
+        crate1.position.set(16.2, 0.475, -10.8); crate1.castShadow = true;
+        const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), crateMat);
+        crate2.position.set(16.0, 0.425, -9.4); crate2.rotation.y = 0.4; crate2.castShadow = true;
+        const barrel1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1.15, 8), barrelMat);
+        barrel1.position.set(15.2, 0.575, -12.0); barrel1.castShadow = true;
+        const crate3 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.0), crateMat);
+        crate3.position.set(10.8, 0.45, -13.2); crate3.rotation.y = 0.25; crate3.castShadow = true;
+        marketProps.add(crate1, crate2, barrel1, crate3);
+        villageGroup.add(marketProps);
 
         // Vila da Padaria: estruturas originais preservadas; vegetação/rochas vêm do pack Quaternius CC0
         // === PONTE ARQUEADA LIGANDO VILA ↔ VALE (sem teletransporte!) ===
@@ -3361,11 +3383,13 @@
         if (Math.abs(x) < 6.8 + extraPad && z < -84) return true;
         // Área central dos monstros no vale (mantém o combate livre)
         if (Math.abs(x) < 9.5 + extraPad && z < -39 && z > -84) return true;
-        // Construções e NPCs
+        // Construções, portal e NPCs (mantém praça, ruas e portal livres)
         const keepClear = [
-          [0, 14, 4.4], [-14, 6, 4.0], [14, 8, 4.0], [-13, -9, 3.8],
-          [10.5, -2.5, 3.2], [-16, -42, 4.2], [18, -46, 4.1],
-          [0, -4.4, 2.0], [8.2, -2.5, 2.0], [-10.5, 5.2, 2.0], [0, 9.2, 2.0], [-3.6, -18.5, 2.0], [-5.4, -2.2, 2.0]
+          [0, 15.5, 4.4], [-12.5, 14.5, 4.0], [12.5, 14.5, 4.0],
+          [-14.5, 3.5, 4.0], [-14.5, -8.5, 3.8], [14.5, 3.5, 4.0],
+          [12.5, -8.5, 3.5], [16, -10.5, 2.2], [-16, -42, 4.2], [18, -46, 4.1],
+          [-4.0, -21, 2.8], [4.0, -21, 2.8],
+          [0, -4.6, 2.0], [9.8, -8.5, 2.0], [-10.5, 3.5, 2.0], [0, 10.6, 2.0], [-3.5, -17.8, 2.0], [-5.6, -2.0, 2.0]
         ];
         for (const [cx, cz, cr] of keepClear) {
           if (Math.hypot(x - cx, z - cz) < cr + extraPad) return true;
@@ -3376,13 +3400,13 @@
       const populateNature = () => {
         // === 1. ÁRVORES (3 tipos: frondosa, pinheiro e torcida) ===
         const frondosaList = [
-          // Vila: moldura frontal/lateral e fundo atrás das casas
-          { x: -19.5, z: 16.5, scale: 1.15, rotY: 0.4, tint: 0xffd0e6 },
-          { x:  19.5, z: 15.5, scale: 1.10, rotY: 1.8, tint: 0xffd0e6 },
-          { x: -19.0, z: -15.5, scale: 1.08, rotY: 2.6, tint: 0xffe0a8 },
-          { x:  18.5, z: -14.5, scale: 1.16, rotY: 0.9, tint: 0xffffff },
-          { x:  10.5, z: 19.5, scale: 1.05, rotY: 3.1, tint: 0xffefc2 },
-          { x: -10.5, z: 19.5, scale: 1.06, rotY: 1.2, tint: 0xffd4ea },
+          // Vila: cantos livres fora das fileiras de casas e do muro
+          { x: -18.5, z: -15.8, scale: 1.02, rotY: 2.6, tint: 0xffe0a8 },
+          { x:  18.5, z: -15.8, scale: 1.05, rotY: 0.9, tint: 0xffffff },
+          { x: -18.2, z:  18.0, scale: 0.98, rotY: 0.4, tint: 0xffd0e6 },
+          { x:  18.2, z:  18.0, scale: 0.98, rotY: 1.8, tint: 0xffd0e6 },
+          { x: -25.8, z:  12.0, scale: 1.15, rotY: 1.2, tint: 0xffd4ea },
+          { x:  25.8, z:  12.0, scale: 1.15, rotY: 3.1, tint: 0xffefc2 },
           // Vale: agrupamentos laterais
           { x: -12.0, z: -38.5, scale: 1.08, rotY: 0.5, tint: 0xffe6b3 },
           { x:  12.5, z: -39.5, scale: 1.12, rotY: 2.1, tint: 0xffffff },
@@ -3405,8 +3429,8 @@
         ];
         // A árvore torcida original tem ~16.7m de altura; escala ~0.44 a deixa com ~7.3m harmônicos
         const torcidaList = [
-          { x: -16.8, z: -20.5, scale: 0.44, rotY: 0.8, tint: 0xd9f2d0 },
-          { x:  16.8, z: -20.0, scale: 0.42, rotY: 2.5, tint: 0xffd6e6 },
+          { x: -26.5, z: -19.5, scale: 0.44, rotY: 0.8, tint: 0xd9f2d0 },
+          { x:  26.5, z: -19.5, scale: 0.42, rotY: 2.5, tint: 0xffd6e6 },
           { x: -22.8, z: -36.8, scale: 0.46, rotY: 1.2, tint: 0xd2ebd0 },
           { x:  22.5, z: -50.5, scale: 0.45, rotY: 3.7, tint: 0xe6f0d0 },
           { x: -19.5, z: -64.5, scale: 0.48, rotY: 0.4, tint: 0xcbe8d4 },
@@ -3454,9 +3478,9 @@
         const arbustoList = [];
         const arbustoFlorList = [];
         const bushSpots = [
-          [-9.5, 11.5, 1.05], [9.5, 11.5, 1.0], [-11.5, -13.5, 1.05], [11.5, -12.5, 1.02],
-          [-16.5, 1.5, 1.15], [16.5, 3.0, 1.1], [-7.0, 16.5, 1.0], [7.0, 16.5, 1.0],
-          [-13.5, -21.5, 1.1], [13.5, -21.5, 1.05], [-10.5, -36.5, 1.0], [10.5, -36.5, 1.0],
+          [-7.5, 11.5, 0.95], [7.5, 11.5, 0.95], [-10.5, -14.5, 1.02], [8.5, -14.8, 0.98],
+          [-18.0, -2.5, 1.05], [18.0, -2.5, 1.05], [-7.5, 18.2, 0.95], [7.5, 18.2, 0.95],
+          [-25.5, -14.5, 1.1], [25.5, -14.5, 1.1], [-10.5, -36.5, 1.0], [10.5, -36.5, 1.0],
           [-19.5, -45.5, 1.2], [14.0, -49.5, 1.15], [-21.5, -60.5, 1.15], [21.5, -61.5, 1.2],
           [-15.5, -77.5, 1.05], [15.5, -77.5, 1.05], [-9.2, -83.2, 0.95], [9.2, -83.2, 0.95]
         ];
@@ -3521,20 +3545,20 @@
     };
     loadNatureAssets();
 
-    // NPCs na Praça da Padaria
+    // NPCs na Praça da Padaria (alinhados com as novas fileiras de casas e portal)
     villageNpcs.push(
-      addNpcVisual(villageGroup, 'Mestre da Vila', 'quest', 0, -4.4, 0x2f68e0, 0xdbeafe, 0xfacc15, '#60a5fa'),
-      addNpcVisual(villageGroup, 'Mercadora', 'shop', 8.2, -2.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
-      addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -10.5, 5.2, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
-      addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 9.2, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
-        'Os pães acabaram de sair! É só cruzar a ponte ao sul para ir ao Vale.',
-        'A Pousada na casa rosa recupera todo seu HP e MP por 20 de ouro.'
+      addNpcVisual(villageGroup, 'Mestre da Vila', 'quest', 0, -4.6, 0x2f68e0, 0xdbeafe, 0xfacc15, '#60a5fa'),
+      addNpcVisual(villageGroup, 'Mercadora', 'shop', 9.8, -8.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
+      addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -10.5, 3.5, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
+      addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 10.6, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
+        'Os pães acabaram de sair! Siga reto pelo portal até a ponte da floresta.',
+        'A Pousada na fileira oeste recupera todo seu HP e MP por 20 de ouro.'
       ]),
-      addNpcVisual(villageGroup, 'Guarda Lucas', 'villager', -3.6, -18.5, 0x475569, 0x1e293b, 0xcbd5e1, '#93c5fd', [
-        'A ponte agora liga direto a Vila ao Vale. Cuidado lá fora!',
-        'No fundo do Vale fica o único portal: a entrada da Caverna de Gelo.'
+      addNpcVisual(villageGroup, 'Guarda Lucas', 'villager', -3.5, -17.8, 0x475569, 0x1e293b, 0xcbd5e1, '#93c5fd', [
+        'Este portal é a única saída da vila. Cruze a ponte e siga as placas na floresta!',
+        'No fundo da floresta fica a boca da Caverna de Gelo.'
       ]),
-      addNpcVisual(villageGroup, 'Moradora Clara', 'villager', -5.4, -2.2, 0x8b5cf6, 0xff9ec7, null, '#c084fc', [
+      addNpcVisual(villageGroup, 'Moradora Clara', 'villager', -5.6, -2.0, 0x8b5cf6, 0xff9ec7, null, '#c084fc', [
         'Você surgiu do nada na fonte! Fale com o Mestre da Vila para começar.'
       ])
     );
