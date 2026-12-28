@@ -2467,6 +2467,67 @@
     // Eixo X do corredor curvo da Dungeon de Gelo (z ∈ [-34, -6])
     const dungeonCenterX = (z) => Math.sin(((z + 34) / 28) * Math.PI) * 4.2;
 
+    // === FUNÇÕES COMPARTILHADAS DE ALTURA (HEIGHTFIELD + PONTE) ===
+    // Segmentos fixos da trilha principal (~186u) e das 5 bifurcações para a máscara de aplainamento
+    const TRAIL_POLYLINES = [
+      [[0, 12], [0, -21], [0, -35.5], [0, -56], [-6, -86], [4, -124], [-5, -162], [0, -196], [0, -221.5]],
+      [[0, -60], [28, -82], [-2, -106]],
+      [[-5, -86], [-34, -92]],
+      [[3, -122], [34, -148], [-2, -172]],
+      [[-2, -148], [-36, -156]],
+      [[-2, -186], [28, -194]]
+    ];
+    const distToSegSq = (px, pz, ax, az, bx, bz) => {
+      const abx = bx - ax, abz = bz - az;
+      const denom = abx * abx + abz * abz;
+      const t = denom > 0 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / denom)) : 0;
+      const dx = px - (ax + abx * t), dz = pz - (az + abz * t);
+      return dx * dx + dz * dz;
+    };
+    const distToAnyTrail = (x, z) => {
+      let bestSq = Infinity;
+      for (const poly of TRAIL_POLYLINES) {
+        for (let i = 0; i < poly.length - 1; i++) {
+          const d = distToSegSq(x, z, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
+          if (d < bestSq) bestSq = d;
+        }
+      }
+      return Math.sqrt(bestSq);
+    };
+    const smoothstep = (e0, e1, v) => {
+      const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Altura real do terreno: colinas suaves fora dos caminhos; vila/trilha/ponte/caverna aplainadas
+    const terrainHeightAt = (x, z) => {
+      // Vila murada e margem sul
+      if (z > -22.5 && Math.abs(x) < 23.5) return 0;
+      // Faixa do rio e cabeceiras da ponte
+      const riverMask = smoothstep(0, 7.5, Math.max(0, Math.abs(z + 29) - 6.5));
+      if (riverMask <= 0.001) return 0;
+      // Máscara da vila (suaviza fora do muro)
+      const vilDist = Math.max(0, Math.max(Math.abs(x) - 23.5, z > -22.5 ? 0 : (-22.5 - z)));
+      const vilMask = z > -22.5 ? smoothstep(0, 12, Math.abs(x) - 23.5) : 1;
+      // Máscara da boca da caverna e clareiras de estruturas
+      const caveMask = smoothstep(9, 20, Math.hypot(x, z + 220));
+      const millMask = smoothstep(6, 13, Math.hypot(x + 16, z + 42));
+      const houseMask = smoothstep(5.5, 12, Math.hypot(x - 18, z + 46));
+      // Corredor plano de ~6.5m em torno de todas as trilhas fixas
+      const trailMask = smoothstep(4.2, 11.5, distToAnyTrail(x, z));
+
+      const flatMask = Math.min(riverMask, vilMask, caveMask, millMask, houseMask, trailMask);
+      if (flatMask <= 0.001) return 0;
+
+      // Colinas multi-oitava suaves (máx ~3.8m fora do caminho, mais altas nas bordas laterais)
+      const edgeLift = smoothstep(44, 78, Math.abs(x)) * 2.4 + smoothstep(-206, -242, z) * 2.0;
+      const waves =
+        Math.sin(x * 0.055 + 0.4) * Math.cos(z * 0.048 - 0.3) * 1.45 +
+        Math.sin(x * 0.11 - z * 0.09) * 0.65 +
+        Math.cos(x * 0.032 + z * 0.036) * 0.9;
+      return Math.max(0, (Math.max(0, waves + 0.55) + edgeLift) * flatMask);
+    };
+
     // Perfil medido no tabuleiro do GLB, centrado em z = -29.
     const bridgeGroundHeight = (x, z) => {
       const d = Math.abs(z + 29);
@@ -2477,6 +2538,12 @@
       if (d > 6.18) height *= 1 - smooth((d - 6.18) / 1.32);
       if (Math.abs(x) > 3.1) height *= 1 - smooth((Math.abs(x) - 3.1) / 1.2);
       return height;
+    };
+
+    // Altura compartilhada para jogador, monstros, NPCs, props e vegetação
+    const heightAt = (x, z) => {
+      if (state.zone === 'boss') return 0;
+      return Math.max(terrainHeightAt(x, z), bridgeGroundHeight(x, z));
     };
 
     // Mantém o centro do corpo dentro das margens, dos muros da vila e dos corrimãos, inclusive no ar.
@@ -2819,11 +2886,20 @@
       return tex;
     };
 
+    // Malha heightfield subdividida (96x148) com colinas suaves nas bordas e áreas jogáveis aplainadas
+    const groundGeo = new THREE.PlaneGeometry(180, 280, 96, 148);
+    groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const gx = gPos.getX(i);
+      const gz = gPos.getZ(i) - 108;
+      gPos.setY(i, terrainHeightAt(gx, gz));
+    }
+    groundGeo.computeVertexNormals();
     const overworldGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 280, 1, 1),
+      groundGeo,
       new THREE.MeshToonMaterial({ map: createOverworldTerrainTexture(), gradientMap: toonGradient })
     );
-    overworldGround.rotation.x = -Math.PI / 2;
     overworldGround.position.set(0, 0, -108);
     overworldGround.receiveShadow = true;
     villageGroup.add(overworldGround);
@@ -3080,87 +3156,93 @@
       hInst.instanceMatrix.needsUpdate = true;
       g.add(hInst);
 
-      // Calçamento da praça (HoaKit CC0 + normal map Sobel seamless em MeshToonMaterial)
-      const plazaTestDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(8.6, 36),
-        new THREE.MeshToonMaterial({
-          map: loadAlbedoTex('praca-calcamento.webp', 5, 5),
-          normalMap: loadNormalTex('praca-calcamento-normal.webp', 5, 5),
-          normalScale: new THREE.Vector2(0.75, 0.75),
-          color: 0xf5ead8,
-          gradientMap: toonGradient
-        })
+      // === CHÃO EM GEOMETRIA 3D: pedras individuais da praça sobre base escura das juntas (sem colisão) ===
+      const plazaMortar = new THREE.Mesh(
+        new THREE.CircleGeometry(8.75, 40),
+        new THREE.MeshToonMaterial({ color: 0x241f1b, gradientMap: toonGradient })
       );
-      plazaTestDisc.rotation.x = -Math.PI / 2;
-      plazaTestDisc.position.set(0, 0.028, 0);
-      plazaTestDisc.receiveShadow = true;
-      parent.add(plazaTestDisc);
+      plazaMortar.rotation.x = -Math.PI / 2;
+      plazaMortar.position.set(0, 0.012, 0);
+      plazaMortar.receiveShadow = true;
+      parent.add(plazaMortar);
 
-      // Começo da trilha da floresta: grama da borda (normal bem suave) + terra (relevo moderado)
-      const trailGrassPatch = new THREE.Mesh(
-        new THREE.PlaneGeometry(36, 30.5),
-        new THREE.MeshToonMaterial({
-          map: loadAlbedoTex('trilha-grama.webp', 7, 6),
-          normalMap: loadNormalTex('trilha-grama-normal.webp', 7, 6),
-          normalScale: new THREE.Vector2(0.22, 0.22),
-          color: 0xb8d49c,
-          gradientMap: toonGradient
-        })
-      );
-      trailGrassPatch.rotation.x = -Math.PI / 2;
-      trailGrassPatch.position.set(0, 0.022, -50.8);
-      trailGrassPatch.receiveShadow = true;
-      parent.add(trailGrassPatch);
-
-      const trailDirtPatch = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.6, 30.5),
-        new THREE.MeshToonMaterial({
-          map: loadAlbedoTex('trilha-terra.webp', 1.6, 8.5),
-          normalMap: loadNormalTex('trilha-terra-normal.webp', 1.6, 8.5),
-          normalScale: new THREE.Vector2(0.65, 0.65),
-          color: 0xf0dec4,
-          gradientMap: toonGradient
-        })
-      );
-      trailDirtPatch.rotation.x = -Math.PI / 2;
-      trailDirtPatch.position.set(0, 0.032, -50.8);
-      trailDirtPatch.receiveShadow = true;
-      parent.add(trailDirtPatch);
-
-      // Camada 2 de relevo: pedrinhas/torrões + folhas secas instanciadas (sem colisão, 2 draw calls)
-      const reliefGroup = new THREE.Group();
+      // ~420 lajes individuais bem juntas (fio escuro fino entre pedras, altura/inclinação sutis)
+      const slabCoords = [];
+      let pSeed = 20261;
+      const pRand = () => {
+        pSeed = (pSeed * 1664525 + 1013904223) >>> 0;
+        return pSeed / 4294967296;
+      };
+      for (let r = 3.15; r <= 8.25; r += 0.94) {
+        const ringCount = Math.max(12, Math.round((2 * Math.PI * r) / 0.96));
+        const phase = pRand() * Math.PI * 2;
+        for (let i = 0; i < ringCount; i++) {
+          const ang = phase + (i / ringCount) * Math.PI * 2 + (pRand() - 0.5) * 0.04;
+          const rr = r + (pRand() - 0.5) * 0.08;
+          slabCoords.push([Math.cos(ang) * rr, Math.sin(ang) * rr, pRand()]);
+        }
+      }
+      const slabGeo = new THREE.CylinderGeometry(0.52, 0.57, 0.08, 6);
+      const slabMat = new THREE.MeshToonMaterial({
+        map: loadAlbedoTex('praca-calcamento.webp', 0.45, 0.45),
+        normalMap: loadNormalTex('praca-calcamento-normal.webp', 0.45, 0.45),
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        color: 0xffffff,
+        gradientMap: toonGradient
+      });
+      const plazaSlabs = new THREE.InstancedMesh(slabGeo, slabMat, slabCoords.length);
+      plazaSlabs.receiveShadow = true;
       const rd = new THREE.Object3D();
       const rc = new THREE.Color();
+      const slabPalette = [0xe8dac2, 0xdccfba, 0xd3c4ac, 0xcabaa0, 0xefe3ce];
+      slabCoords.forEach(([sx, sz, rv], idx) => {
+        const hVar = 0.8 + rv * 0.48;
+        rd.position.set(sx, 0.014 + 0.025 * hVar, sz);
+        rd.rotation.set((pRand() - 0.5) * 0.035, pRand() * Math.PI, (pRand() - 0.5) * 0.035);
+        rd.scale.set(0.88 + pRand() * 0.16, hVar, 0.88 + pRand() * 0.16);
+        rd.updateMatrix();
+        plazaSlabs.setMatrixAt(idx, rd.matrix);
+        rc.setHex(slabPalette[idx % slabPalette.length]);
+        plazaSlabs.setColorAt(idx, rc);
+      });
+      plazaSlabs.instanceMatrix.needsUpdate = true;
+      plazaSlabs.instanceColor.needsUpdate = true;
+      parent.add(plazaSlabs);
+
+      // === DETALHES 3D NA TRILHA E BORDAS: pedrinhas/torrões (280), raízes (70), folhas secas (140) ===
+      const reliefGroup = new THREE.Group();
       let rSeed = 51509;
       const rRand = () => {
         rSeed = (rSeed * 1664525 + 1013904223) >>> 0;
         return rSeed / 4294967296;
       };
 
-      // Pedrinhas e torrões de terra (160 instâncias)
       const pebbleGeo = new THREE.DodecahedronGeometry(0.11, 0);
       const pebbleMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient });
-      const pebbleCount = 160;
+      const pebbleCount = 280;
       const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
       const pebblePalette = [0xa89d8a, 0x8e7c64, 0x7a6a58, 0xbab09c, 0x6f5a46];
       for (let i = 0; i < pebbleCount; i++) {
         let px, pz, sx, sy, sz;
-        if (i < 70) {
-          // Juntas e bordas da praça circular
+        if (i < 60) {
           const ang = rRand() * Math.PI * 2;
-          const rr = 3.2 + rRand() * 5.6;
+          const rr = 3.2 + rRand() * 5.7;
           px = Math.cos(ang) * rr;
           pz = Math.sin(ang) * rr;
-          sx = 0.8 + rRand() * 1.1; sy = 0.4 + rRand() * 0.45; sz = 0.8 + rRand() * 1.0;
+          sx = 0.75 + rRand() * 1.0; sy = 0.35 + rRand() * 0.4; sz = 0.75 + rRand() * 0.95;
         } else {
-          // Bordas e trechos da trilha pós-ponte (z ∈ [-36, -65.5])
-          const onEdge = rRand() < 0.72;
-          const side = rRand() < 0.5 ? -1 : 1;
-          px = onEdge ? side * (1.8 + rRand() * 1.5) : (rRand() * 2 - 1) * 2.2;
-          pz = -36.0 - rRand() * 29.5;
-          sx = 0.75 + rRand() * 1.3; sy = 0.42 + rRand() * 0.5; sz = 0.75 + rRand() * 1.2;
+          const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
+          const si = Math.floor(rRand() * (poly.length - 1));
+          const t = rRand();
+          const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
+          const cz = poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t;
+          const onEdge = rRand() < 0.74;
+          px = cx + (onEdge ? (rRand() < 0.5 ? -1 : 1) * (2.0 + rRand() * 2.2) : (rRand() * 2 - 1) * 2.3);
+          pz = Math.min(-35.5, cz + (rRand() * 2 - 1) * 1.6);
+          sx = 0.8 + rRand() * 1.35; sy = 0.42 + rRand() * 0.5; sz = 0.8 + rRand() * 1.25;
         }
-        rd.position.set(px, 0.035 + sy * 0.03, pz);
+        const py = terrainHeightAt(px, pz);
+        rd.position.set(px, py + 0.03 + sy * 0.025, pz);
         rd.rotation.set(rRand() * 0.4, rRand() * Math.PI * 2, rRand() * 0.4);
         rd.scale.set(sx, sy, sz);
         rd.updateMatrix();
@@ -3172,25 +3254,54 @@
       pebbles.instanceColor.needsUpdate = true;
       reliefGroup.add(pebbles);
 
-      // Folhas secas caídas na borda da praça e da trilha (90 instâncias)
+      // Raízes de madeira nas bordas da trilha (70 instâncias, sem colisão)
+      const rootGeo = new THREE.CylinderGeometry(0.06, 0.11, 1.5, 5);
+      rootGeo.rotateZ(Math.PI * 0.5);
+      const rootMat = new THREE.MeshToonMaterial({ color: 0x5c4028, gradientMap: toonGradient });
+      const rootCount = 70;
+      const roots = new THREE.InstancedMesh(rootGeo, rootMat, rootCount);
+      for (let i = 0; i < rootCount; i++) {
+        const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
+        const si = Math.floor(rRand() * (poly.length - 1));
+        const t = rRand();
+        const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
+        const cz = Math.min(-36.5, poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t);
+        const side = rRand() < 0.5 ? -1 : 1;
+        const rx = cx + side * (2.6 + rRand() * 2.8);
+        const rz = cz;
+        rd.position.set(rx, terrainHeightAt(rx, rz) + 0.03, rz);
+        rd.rotation.set((rRand() - 0.5) * 0.12, rRand() * Math.PI, (rRand() - 0.5) * 0.12);
+        const rsc = 0.75 + rRand() * 0.85;
+        rd.scale.set(rsc, 0.7 + rRand() * 0.4, rsc);
+        rd.updateMatrix();
+        roots.setMatrixAt(i, rd.matrix);
+      }
+      roots.instanceMatrix.needsUpdate = true;
+      reliefGroup.add(roots);
+
+      // Folhas secas caídas na borda da praça e ao longo das trilhas (140 instâncias)
       const leafGeo = new THREE.PlaneGeometry(0.24, 0.14);
       const leafMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient, side: THREE.DoubleSide });
-      const leafCount = 90;
+      const leafCount = 140;
       const leaves = new THREE.InstancedMesh(leafGeo, leafMat, leafCount);
       const leafPalette = [0xc48b3b, 0xb26e32, 0xd4a84f, 0xa8642b];
       for (let i = 0; i < leafCount; i++) {
         let lx, lz;
-        if (i < 35) {
+        if (i < 40) {
           const ang = rRand() * Math.PI * 2;
           const rr = 4.2 + rRand() * 4.8;
           lx = Math.cos(ang) * rr;
           lz = Math.sin(ang) * rr;
         } else {
-          const side = rRand() < 0.5 ? -1 : 1;
-          lx = side * (2.0 + rRand() * 2.8);
-          lz = -36.2 - rRand() * 29.0;
+          const poly = TRAIL_POLYLINES[i % TRAIL_POLYLINES.length];
+          const si = Math.floor(rRand() * (poly.length - 1));
+          const t = rRand();
+          const cx = poly[si][0] + (poly[si + 1][0] - poly[si][0]) * t;
+          const cz = Math.min(-36.2, poly[si][1] + (poly[si + 1][1] - poly[si][1]) * t);
+          lx = cx + (rRand() < 0.5 ? -1 : 1) * (1.8 + rRand() * 3.4);
+          lz = cz + (rRand() * 2 - 1) * 1.4;
         }
-        rd.position.set(lx, 0.044, lz);
+        rd.position.set(lx, terrainHeightAt(lx, lz) + 0.044, lz);
         rd.rotation.set(-Math.PI * 0.5 + (rRand() - 0.5) * 0.18, rRand() * Math.PI * 2, (rRand() - 0.5) * 0.18);
         const lsc = 0.75 + rRand() * 0.75;
         rd.scale.set(lsc, lsc, lsc);
@@ -3202,32 +3313,6 @@
       leaves.instanceMatrix.needsUpdate = true;
       leaves.instanceColor.needsUpdate = true;
       reliefGroup.add(leaves);
-
-      // Camada 3 de relevo: ondulação leve SOMENTE fora das áreas jogáveis (praça/trilha/piso jogável planos!)
-      const edgeBermMat = new THREE.MeshToonMaterial({ color: 0x457442, gradientMap: toonGradient, fog: true });
-      const makeBerm = (x, z, w, d, amp, segX = 8, segZ = 10) => {
-        const bg = new THREE.PlaneGeometry(w, d, segX, segZ);
-        const pos = bg.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const vx = pos.getX(i), vy = pos.getY(i);
-          const nx = vx / (w * 0.5), ny = vy / (d * 0.5);
-          const edge = Math.max(0, 1 - Math.max(Math.abs(nx), Math.abs(ny)) ** 2);
-          const wave = Math.sin(vx * 0.22 + x * 0.05) * Math.cos(vy * 0.18 + z * 0.05);
-          pos.setZ(i, edge * (amp * 0.65 + wave * amp * 0.55));
-        }
-        bg.computeVertexNormals();
-        const bm = new THREE.Mesh(bg, edgeBermMat);
-        bm.rotation.x = -Math.PI / 2;
-        bm.position.set(x, -0.06, z);
-        bm.receiveShadow = false;
-        reliefGroup.add(bm);
-      };
-      // Atrás do muro da vila (não jogável) e nas bordas externas fora da floresta (|x| > 64)
-      makeBerm(-31, 18, 16, 26, 2.2);
-      makeBerm(31, 18, 16, 26, 2.2);
-      makeBerm(0, 32, 54, 16, 2.6);
-      makeBerm(-74, -56, 18, 44, 2.4);
-      makeBerm(74, -56, 18, 44, 2.4);
 
       parent.add(reliefGroup);
 
@@ -3518,7 +3603,8 @@
       if (!tpl) return null;
       const clone = tpl.clone(true);
       clone.scale.setScalar(scale);
-      clone.position.set(x, opts.y ?? 0, z);
+      const baseY = (parent === villageGroup && opts.y === undefined) ? terrainHeightAt(x, z) : (opts.y ?? 0);
+      clone.position.set(x, baseY, z);
       clone.rotation.y = rotY;
       stylizeEnvClone(clone, opts);
       parent.add(clone);
@@ -3768,7 +3854,8 @@
         const localMat = obj.matrixWorld.clone();
         for (let i = 0; i < items.length; i++) {
           const it = items[i];
-          dummy.position.set(it.x, it.y ?? 0, it.z);
+          const baseY = (parent === villageGroup && it.y === undefined) ? terrainHeightAt(it.x, it.z) : (it.y ?? 0);
+          dummy.position.set(it.x, baseY, it.z);
           dummy.rotation.set(it.rotX ?? 0, it.rotY ?? 0, it.rotZ ?? 0);
           dummy.scale.setScalar(it.scale ?? 1);
           dummy.updateMatrix();
@@ -4485,7 +4572,7 @@
       }
 
       player.visible = true;
-      player.position.set(spawnX, 0, spawnZ);
+      player.position.set(spawnX, zoneName === 'overworld' ? heightAt(spawnX, spawnZ) : 0, spawnZ);
       grounded = true;
       jumpVelY = 0;
       player.rotation.y = yaw;
@@ -5296,8 +5383,8 @@
         }
       }
 
-      // O piso acompanha o arco da ponte; a gravidade usa a altura local ao pousar.
-      const floorY = state.zone === 'overworld' ? bridgeGroundHeight(player.position.x, player.position.z) : 0;
+      // O piso acompanha o heightfield e o arco da ponte; a gravidade usa a altura local ao pousar.
+      const floorY = heightAt(player.position.x, player.position.z);
       if (!grounded) {
         jumpVelY -= 22 * simDt;
         player.position.y += jumpVelY * simDt;
@@ -5648,7 +5735,7 @@
           }
         }
 
-        const enemyFloor = state.zone === 'overworld' ? bridgeGroundHeight(e.group.position.x, e.group.position.z) : 0;
+        const enemyFloor = heightAt(e.group.position.x, e.group.position.z);
         e.group.position.y = enemyFloor + (!e.glb && e.kind === 'demon' ? Math.sin(now * 2.5 + e.phase) * 0.25 : 0);
 
         const headY = e.kind === 'troll' ? 4.1 : (e.kind === 'demon' ? 2.8 : (e.kind === 'goblin' ? 1.85 : 1.35));
