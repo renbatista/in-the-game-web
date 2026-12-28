@@ -1950,11 +1950,10 @@
 
     // Métricas globais para prova de performance no navegador
     // Debug: ?debug=1 ativa badge FPS/DC/TRIS e tecla T para câmera top-down
-    // Comparativo de texturas CC0 no recorte: ?tex=hoakit (padrão) ou ?tex=kalponic
-    const activeTexPack = new URLSearchParams(window.location.search).get('tex') === 'kalponic' ? 'kalponic' : 'hoakit';
-    const testTexLoader = new THREE.TextureLoader();
-    const loadTestAlbedo = (file, repX = 1, repY = 1) => {
-      const tex = testTexLoader.load(`./assets/texturas-teste/${activeTexPack}/${file}`);
+    // Texturas albedo CC0 (HoaKit Standard, 512/256px WebP)
+    const worldTexLoader = new THREE.TextureLoader();
+    const loadAlbedoTex = (file, repX = 1, repY = 1) => {
+      const tex = worldTexLoader.load(`./assets/texturas/${file}`);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -3071,11 +3070,11 @@
       hInst.instanceMatrix.needsUpdate = true;
       g.add(hInst);
 
-      // Superfície de teste (recorte comparativo): calçamento da praça
+      // Calçamento da praça (HoaKit CC0)
       const plazaTestDisc = new THREE.Mesh(
         new THREE.CircleGeometry(8.6, 36),
         new THREE.MeshToonMaterial({
-          map: loadTestAlbedo('praca-calcamento.webp', 5, 5),
+          map: loadAlbedoTex('praca-calcamento.webp', 5, 5),
           color: 0xf5ead8,
           gradientMap: toonGradient
         })
@@ -3085,11 +3084,11 @@
       plazaTestDisc.receiveShadow = true;
       parent.add(plazaTestDisc);
 
-      // Superfície de teste (recorte comparativo): começo da trilha da floresta (grama da borda + terra)
+      // Começo da trilha da floresta: grama da borda + terra (HoaKit CC0)
       const trailGrassPatch = new THREE.Mesh(
         new THREE.PlaneGeometry(36, 30.5),
         new THREE.MeshToonMaterial({
-          map: loadTestAlbedo('trilha-grama.webp', 7, 6),
+          map: loadAlbedoTex('trilha-grama.webp', 7, 6),
           color: 0xb8d49c,
           gradientMap: toonGradient
         })
@@ -3102,7 +3101,7 @@
       const trailDirtPatch = new THREE.Mesh(
         new THREE.PlaneGeometry(5.6, 30.5),
         new THREE.MeshToonMaterial({
-          map: loadTestAlbedo('trilha-terra.webp', 1.6, 8.5),
+          map: loadAlbedoTex('trilha-terra.webp', 1.6, 8.5),
           color: 0xf0dec4,
           gradientMap: toonGradient
         })
@@ -3120,18 +3119,18 @@
     const buildVillageWallGraybox = (parent) => {
       const g = new THREE.Group();
       const wallMat = new THREE.MeshToonMaterial({
-        map: loadTestAlbedo('muro-pedra.webp', 6, 1.5),
+        map: loadAlbedoTex('muro-pedra.webp', 6, 1.5),
         color: 0xe6ddd0,
         gradientMap: toonGradient
       });
       const towerMat = new THREE.MeshToonMaterial({
-        map: loadTestAlbedo('muro-pedra.webp', 2, 2),
+        map: loadAlbedoTex('muro-pedra.webp', 2, 2),
         color: 0xddd4c8,
         gradientMap: toonGradient
       });
       const roofMat = mat(0xb85042);
       const trimMat = new THREE.MeshToonMaterial({
-        map: loadTestAlbedo('muro-pedra.webp', 1, 1),
+        map: loadAlbedoTex('muro-pedra.webp', 1, 1),
         color: 0xd0c6b9,
         gradientMap: toonGradient
       });
@@ -3319,9 +3318,9 @@
         addTorch(Math.cos(ang + 0.24) * 13.0, 24 + Math.sin(ang + 0.24) * 13.0);
       }
 
-      // Boca da caverna em GRAYBOX na saída da floresta (pedra fria do recorte comparativo)
+      // Boca da caverna em GRAYBOX na saída da floresta (pedra fria HoaKit CC0)
       const caveMouthMat = new THREE.MeshToonMaterial({
-        map: loadTestAlbedo('caverna-pedra.webp', 2, 2.5),
+        map: loadAlbedoTex('caverna-pedra.webp', 2, 2.5),
         color: 0x8aa8d6,
         gradientMap: toonGradient
       });
@@ -3409,13 +3408,13 @@
         if (fonteObj) dynamicProps.crystal = fonteObj.getObjectByName('Crystal') || null;
 
         // Fileira Norte (viradas para a praça / sul)
-        // Recorte comparativo: somente a Padaria recebe as texturas de parede/telha/madeira do pack ativo
+        // Padaria com texturas HoaKit CC0 (telha com tint mais quente/claro para harmonizar com as outras casas)
         const padariaObj = placeEnv(templates, 'casa', villageGroup, 0, 15.5, Math.PI, 1.10);
         if (padariaObj) {
-          const padPlasterMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-parede.webp', 2, 2), color: 0xf4ead8, gradientMap: toonGradient });
-          const padRoofMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-telha.webp', 3, 2), color: 0xf2c8bc, gradientMap: toonGradient });
-          const padWoodMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('casa-madeira.webp', 2, 2), color: 0xe8d0b8, gradientMap: toonGradient });
-          const padStoneMat = new THREE.MeshToonMaterial({ map: loadTestAlbedo('muro-pedra.webp', 2, 2), color: 0xe6ddd0, gradientMap: toonGradient });
+          const padPlasterMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-parede.webp', 2, 2), color: 0xf4ead8, gradientMap: toonGradient });
+          const padRoofMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-telha.webp', 3, 2), color: 0xffc6b8, gradientMap: toonGradient });
+          const padWoodMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('casa-madeira.webp', 2, 2), color: 0xe8d0b8, gradientMap: toonGradient });
+          const padStoneMat = new THREE.MeshToonMaterial({ map: loadAlbedoTex('muro-pedra.webp', 2, 2), color: 0xe6ddd0, gradientMap: toonGradient });
           padariaObj.traverse((obj) => {
             if (!obj.isMesh) return;
             const n = obj.name || '';
@@ -5044,7 +5043,7 @@
         window.__npcDebug.drawCalls = renderer.info.render.calls;
         window.__npcDebug.triangles = renderer.info.render.triangles;
         if (showPerfReadout && perfReadoutEl) {
-          perfReadoutEl.textContent = `FPS: ${window.__npcDebug.fps} | DC: ${window.__npcDebug.drawCalls} | TRIS: ${window.__npcDebug.triangles} | TEX: ${activeTexPack}`;
+          perfReadoutEl.textContent = `FPS: ${window.__npcDebug.fps} | DC: ${window.__npcDebug.drawCalls} | TRIS: ${window.__npcDebug.triangles}`;
         }
         fpsFrames = 0;
         fpsAccum = 0;
