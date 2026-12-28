@@ -1994,6 +1994,32 @@
       return { x: nx, z: nz };
     };
 
+    // Aproxima os obstáculos por cilindros para manter a câmera fora das paredes.
+    const constrainGameplayCamera = (target, cameraPosition) => {
+      if (state.zone === 'boss') {
+        const pos = clampDungeonPosition(cameraPosition.x, cameraPosition.z, 0.25);
+        cameraPosition.x = pos.x;
+        cameraPosition.z = pos.z;
+        return;
+      }
+      const dx = cameraPosition.x - target.x;
+      const dz = cameraPosition.z - target.z;
+      const a = dx * dx + dz * dz;
+      if (a < 0.0001) return;
+      let limit = 1;
+      for (const c of overworldColliders) {
+        const ox = target.x - c.x, oz = target.z - c.z;
+        const b = 2 * (ox * dx + oz * dz);
+        const d = b * b - 4 * a * (ox * ox + oz * oz - (c.r + 0.25) ** 2);
+        if (d < 0) continue;
+        const t = (-b - Math.sqrt(d)) / (2 * a);
+        if (t > 0 && t < limit && target.y + (cameraPosition.y - target.y) * t < 6) {
+          limit = Math.max(0.05, t - 0.02);
+        }
+      }
+      cameraPosition.lerp(target, 1 - limit);
+    };
+
     // --- TERRENO CONTÍNUO COM ESTRADA CURVA PINTADA (VILA + VALE) ---
     const createOverworldTerrainTexture = () => {
       const W = 512, H = 1024;
@@ -3173,6 +3199,7 @@
       camLastX = e.clientX; camLastY = e.clientY;
     });
     window.addEventListener('pointerup', (e) => { if (e.pointerId === camPointerId) camPointerId = null; });
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === camPointerId) camPointerId = null; });
 
     btnAttackEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(false); });
     btnSpecialEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); performAttack(true); });
@@ -3195,6 +3222,14 @@
       if (k === 'escape' && state.modalOpen) { closeNpcDialog(); ovStats.classList.remove('visible'); state.modalOpen = false; }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => {
+      keys.clear();
+      camPointerId = null;
+      joyPointerId = null;
+      joyVec.x = 0; joyVec.y = 0;
+      joyBase.classList.remove('active');
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    });
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -3434,6 +3469,7 @@
       const cy = ty + Math.sin(camPitch) * camDist;
       const cz = player.position.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
       camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-10 * dt));
+      constrainGameplayCamera(new THREE.Vector3(player.position.x, ty, player.position.z), camera.position);
       camera.lookAt(player.position.x, ty, player.position.z);
       if (camShakeTrauma > 0) {
         const shake = camShakeTrauma * camShakeTrauma * 0.35;
