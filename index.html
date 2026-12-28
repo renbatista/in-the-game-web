@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#141830" />
+  <link rel="icon" href="data:," />
   <title>In The Game — Protótipo 3D Anime</title>
   <script type="importmap">
     {
@@ -451,6 +452,122 @@
 
     .overlay.visible { display: flex; }
 
+    /* Seleção de classe */
+    html:has(body.selecting), body.selecting { touch-action: pan-y; }
+    body.selecting #game-canvas,
+    body.selecting #world-labels,
+    body.selecting #hud,
+    body.selecting #touch-controls,
+    body.selecting #pc-hints,
+    body.selecting #perf-readout { visibility: hidden; }
+
+    #ov-class {
+      z-index: 35;
+      overflow-y: auto;
+      align-items: safe center;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: radial-gradient(ellipse at 50% 0%, #72504b 0%, transparent 48%),
+        radial-gradient(ellipse at 85% 85%, #283c65 0%, transparent 42%),
+        linear-gradient(150deg, #17152e, #25203e 55%, #11172c);
+      backdrop-filter: none;
+    }
+    .class-select {
+      width: min(920px, 100%);
+      margin: auto;
+      text-align: center;
+    }
+    .class-select .eyebrow {
+      color: #ffd787;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+    }
+    .class-select h1 {
+      margin: 8px 0;
+      color: #ffe7a8;
+      font-size: clamp(26px, 5vw, 46px);
+      line-height: 1.1;
+      text-shadow: 0 2px 18px #b8753d70;
+    }
+    .class-select .subtitle { margin: 0 0 24px; color: #d5ddf5; font-size: 15px; }
+    #class-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .class-choice {
+      --accent: #efb96b;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 20px 12px;
+      border: 1.5px solid #ffffff30;
+      border-radius: 18px;
+      background: linear-gradient(160deg, #ffffff12, #11162ca8);
+      color: #f4f7ff;
+      font: inherit;
+      text-align: center;
+      cursor: pointer;
+    }
+    .class-choice[data-class="Mago"] { --accent: #a9a3ff; }
+    .class-choice[data-class="Arqueiro"] { --accent: #79ddad; }
+    .class-choice[aria-pressed="true"],
+    .input-pc .class-choice:hover,
+    .class-choice:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 0 22px #e8b66a30;
+      background: linear-gradient(155deg, #ffffff20, #18162dcc);
+    }
+    .class-emblem {
+      display: grid;
+      place-items: center;
+      width: 74px;
+      height: 74px;
+      border: 1px solid var(--accent);
+      border-radius: 50%;
+      color: var(--accent);
+      background: radial-gradient(circle, #ffffff19, transparent 70%);
+    }
+    .class-emblem svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .class-name { color: var(--accent); font-size: 21px; font-weight: 850; }
+    .class-role { font-size: 14px; font-weight: 700; }
+    .class-description { color: #c8d2eb; font-size: 13px; line-height: 1.4; }
+    .class-stats { color: #e7edff; font-size: 13px; line-height: 1.6; }
+    .class-footer { margin-top: 22px; }
+    #confirm-class { min-width: 210px; min-height: 46px; font-size: 16px; }
+    .class-key-hint { margin: 10px 0 0; color: #bbc5df; font-size: 12px; }
+    .input-touch .class-key-hint { display: none; }
+    .input-touch .class-choice { min-height: 70px; }
+    .input-touch #confirm-class { width: min(360px, 100%); min-height: 52px; }
+    @media (orientation: portrait) {
+      .input-touch #class-cards { grid-template-columns: 1fr; gap: 9px; }
+      .input-touch .class-choice {
+        display: grid;
+        grid-template-columns: 52px 1fr;
+        gap: 3px 12px;
+        padding: 11px 14px;
+        text-align: left;
+      }
+      .input-touch .class-emblem { grid-row: span 4; width: 50px; height: 50px; }
+      .input-touch .class-emblem svg { width: 31px; height: 31px; }
+      .input-touch .class-name { font-size: 18px; }
+      .input-touch .class-description { display: none; }
+      .input-touch .class-select .subtitle { margin-bottom: 14px; }
+      .input-touch .class-footer { margin-top: 14px; }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .input-touch #ov-class { padding: 8px 16px; }
+      .input-touch .class-select h1 { font-size: 26px; margin: 4px 0; }
+      .input-touch .class-select .subtitle { font-size: 12px; margin-bottom: 8px; }
+      .input-touch .class-choice { padding: 8px; gap: 4px; }
+      .input-touch .class-emblem { width: 36px; height: 36px; }
+      .input-touch .class-emblem svg { width: 24px; height: 24px; }
+      .input-touch .class-name { font-size: 17px; }
+      .input-touch .class-role, .input-touch .class-stats { font-size: 12px; }
+      .input-touch .class-description { display: none; }
+      .input-touch .class-footer { margin-top: 8px; }
+      .input-touch #confirm-class { min-height: 40px; }
+    }
+
     .overlay.bottom-only {
       align-items: flex-end;
       background: transparent;
@@ -586,22 +703,6 @@
       background: linear-gradient(90deg, #06b6d4, #a855f7, #ec4899);
     }
 
-    #flash-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-      pointer-events: none;
-      background: radial-gradient(circle, #ffffff, #7ceeff);
-      opacity: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #16102e;
-      font-size: 22px;
-      font-weight: 900;
-      letter-spacing: 1px;
-    }
-
     .stat-list {
       font-size: 12px;
       line-height: 1.6;
@@ -617,11 +718,10 @@
     }
   </style>
 </head>
-<body>
+<body class="selecting">
   <canvas id="game-canvas"></canvas>
   <div id="world-labels"></div>
   <div id="toasts"></div>
-  <div id="flash-overlay">ENTRANDO NO JOGO...</div>
   <div id="perf-readout" style="display:none;position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:20;padding:4px 10px;border-radius:8px;background:rgba(15,12,30,0.78);color:#fde68a;font:600 11px/1.3 monospace;pointer-events:none;white-space:nowrap;"></div>
 
   <!-- HUD de jogo -->
@@ -662,68 +762,17 @@
   </div>
   <div id="pc-hints">WASD mover · Mouse câmera · Clique esquerdo atacar · Clique direito especial · Espaço pular · Shift correr · E falar · Tab personagem</div>
 
-  <!-- Intro: Acordar no quarto -->
-  <div class="overlay bottom-only" id="ov-wakeup">
-    <div class="card">
-      <h2>Dia de Folga — Quarto</h2>
-      <p>Você acorda cedo no seu dia de folga. Nada melhor que um café quente e sentar em frente ao PC para descansar jogando.</p>
-      <button class="btn gold" id="btn-sit-pc">Pegar café e sentar no PC</button>
-    </div>
-  </div>
-
-  <!-- Intro: Biblioteca do PC -->
-  <div class="overlay" id="ov-library">
-    <div class="card wide">
-      <div class="row-between">
-        <h2 style="margin:0;">BIBLIOTECA DE JOGOS</h2>
-        <span class="pill-saldo" id="lbl-wallet-lib">Saldo: R$ 20,00</span>
-      </div>
-      <div class="grid-3">
-        <div class="mini-card">
-          <h3>Corrida de Blocos 2019</h3>
-          <small>Você já zerou 3 vezes.</small>
-          <button class="btn secondary" disabled style="width:100%;">Sem interesse</button>
-        </div>
-        <div class="mini-card">
-          <h3>Fazenda Clássica DX</h3>
-          <small>Nada de novo por aqui...</small>
-          <button class="btn secondary" disabled style="width:100%;">Sem interesse</button>
-        </div>
-        <div class="mini-card">
-          <h3>Paciência Espacial</h3>
-          <small>Muito parado para hoje.</small>
-          <button class="btn secondary" disabled style="width:100%;">Sem interesse</button>
-        </div>
-      </div>
-      <div class="ad-box">
-        <div>
-          <div style="font-size:10px;color:#7ee8ff;font-weight:900;">ANÚNCIO OCULTO · BETA FECHADA</div>
-          <div style="font-size:16px;font-weight:900;color:#ffea9c;">IN THE GAME — Aventura Real</div>
-          <div style="font-size:12px;color:#e4ecff;">"As mecânicas e os gráficos mais realistas já criados." Por R$ 20,00.</div>
-        </div>
-        <button class="btn" id="btn-open-store">Ver oferta (R$ 20)</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Intro: Página de compra e instalação -->
-  <div class="overlay" id="ov-store">
-    <div class="card">
-      <div class="row-between">
-        <h2 style="margin:0;">IN THE GAME — Beta Fechada</h2>
-        <span class="pill-saldo" id="lbl-wallet-store">Saldo: R$ 20,00</span>
-      </div>
-      <p>Um RPG misterioso que promete uma aventura real. Sem muitas expectativas, você pensa: <em>"Só tenho R$ 20 sobrando... por que não testar?"</em></p>
-      <div id="store-action-area"></div>
-    </div>
-  </div>
-
   <!-- Intro: Seleção de Classe -->
-  <div class="overlay" id="ov-class">
-    <div class="card wide">
-      <h2>Você foi sugado para dentro do jogo!</h2>
-      <p>Escolha sua classe para entrar na Vila:</p>
-      <div class="grid-3" id="class-cards"></div>
+  <div class="overlay visible" id="ov-class" role="dialog" aria-modal="true" aria-labelledby="class-title">
+    <div class="class-select">
+      <div class="eyebrow">IN THE GAME · AVENTURA REAL</div>
+      <h1 id="class-title">Escolha sua classe</h1>
+      <p class="subtitle">O mesmo herói, novos equipamentos e atributos.</p>
+      <div id="class-cards" role="group" aria-label="Classes disponíveis"></div>
+      <div class="class-footer">
+        <button class="btn gold" id="confirm-class">CONFIRMAR</button>
+        <p class="class-key-hint">← → ou A / D para escolher · Enter para confirmar</p>
+      </div>
     </div>
   </div>
 
@@ -776,7 +825,7 @@
     const CLASS_LABELS = { Guerreiro: 'Guerreiro', Arqueiro: 'Arqueiro', Mago: 'Mago' };
 
     const state = {
-      mode: 'intro_wakeup',
+      mode: 'intro_class',
       zone: 'village',
       animeShader: true,
       wallet: 20,
@@ -3468,65 +3517,57 @@
     };
 
     // Overlays da Introdução
-    const ovWake = document.getElementById('ov-wakeup');
-    const ovLib = document.getElementById('ov-library');
-    const ovStore = document.getElementById('ov-store');
     const ovClass = document.getElementById('ov-class');
-    const flashEl = document.getElementById('flash-overlay');
 
-    const renderStoreActions = () => {
-      const area = document.getElementById('store-action-area');
-      document.getElementById('lbl-wallet-store').textContent = `Saldo: R$ ${state.wallet.toFixed(2).replace('.', ',')}`;
-      if (!state.owned) {
-        area.innerHTML = `
-          <p style="color:#86efac;font-weight:700;margin-bottom:8px;">Acesso Beta Fechada: R$ 20,00</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn gold" id="btn-buy">Comprar por R$ 20,00</button>
-            <button class="btn secondary" id="btn-back-lib">Voltar</button>
-          </div>`;
-        document.getElementById('btn-buy').onclick = () => { state.wallet = 0; state.owned = true; renderStoreActions(); };
-        document.getElementById('btn-back-lib').onclick = () => { ovStore.classList.remove('visible'); ovLib.classList.add('visible'); state.mode = 'intro_library'; };
-      } else if (!state.installed && !state.installing) {
-        area.innerHTML = `
-          <p style="color:#7ee8ff;font-weight:700;margin-bottom:8px;">Compra confirmada! Pronto para instalar.</p>
-          <button class="btn" id="btn-install">Instalar agora</button>`;
-        document.getElementById('btn-install').onclick = () => { state.installing = true; state.installProgress = 0; renderStoreActions(); };
-      } else if (state.installing) {
-        area.innerHTML = `
-          <p style="margin-bottom:4px;">Instalando In The Game... <strong id="lbl-inst-pct">0%</strong></p>
-          <div class="install-bar"><div class="install-fill" id="inst-fill"></div></div>`;
-      } else {
-        area.innerHTML = `
-          <p style="color:#86efac;font-weight:700;margin-bottom:8px;">Instalação concluída! Bom jogo...</p>
-          <button class="btn gold" id="btn-play-game" style="width:100%;font-size:15px;">JOGAR</button>`;
-        document.getElementById('btn-play-game').onclick = () => { ovStore.classList.remove('visible'); state.mode = 'intro_suck'; state.introTimer = 0; };
+    let selectedClass = 'Guerreiro';
+    const classDefinitions = [
+      {
+        key: 'Guerreiro', role: 'Defesa · Corpo a corpo',
+        desc: 'Espada larga e escudo. Alta vida e defesa.',
+        icon: '<path d="M38 8 48 10 46 22 25 43 19 37Z M15 32 32 49 M20 42 10 52 15 57 25 47"/>'
+      },
+      {
+        key: 'Mago', role: 'Magia · Longa distância',
+        desc: 'Cajado e grimório. Alto ataque mágico e mana.',
+        icon: '<path d="M19 55 39 23 M34 17 43 7 52 17 43 28Z M40 17 46 17"/>'
+      },
+      {
+        key: 'Arqueiro', role: 'Agilidade · Longa distância',
+        desc: 'Arco recurvo. Alta velocidade e esquiva.',
+        icon: '<path d="M17 9 Q53 31 17 55 L29 32Z M12 32 H52 M45 26 52 32 45 38"/>'
       }
+    ];
+    const selectClass = (key, focus = false) => {
+      selectedClass = key;
+      document.querySelectorAll('.class-choice').forEach((card) => {
+        const selected = card.dataset.class === key;
+        card.setAttribute('aria-pressed', String(selected));
+        if (selected && focus) card.focus({ preventScroll: true });
+      });
     };
-
     const buildClassCards = () => {
       const container = document.getElementById('class-cards');
-      const defs = [
-        { key: 'Guerreiro', desc: 'Espada larga e escudo. Alta vida e defesa corpo a corpo.' },
-        { key: 'Arqueiro', desc: 'Arco recurvo e agilidade. Alta velocidade (mais miss inimigo).' },
-        { key: 'Mago', desc: 'Cajado cristal e grimório. Alto ataque mágico e mana.' }
-      ];
       container.innerHTML = '';
-      defs.forEach((d) => {
+      classDefinitions.forEach((d) => {
         const s = computePlayerStats(d.key, 1);
-        const card = document.createElement('div');
-        card.className = 'mini-card';
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'class-choice';
+        card.dataset.class = d.key;
+        card.setAttribute('aria-pressed', 'false');
         card.innerHTML = `
-          <h3>${d.key}</h3>
-          <small>${d.desc}</small>
-          <div style="font-size:11px;line-height:1.5;margin-bottom:10px;">
-            HP ${s.maxHP} · MP ${s.maxMP}<br>
-            ATQ ${s.atk} · MAG ${s.matk} · DEF ${s.def}<br>
-            VEL ${s.spd} (Esquiva ${Math.round(getMissChance(s.spd) * 100)}%)
-          </div>
-          <button class="btn" style="width:100%;">Escolher ${d.key}</button>`;
-        card.querySelector('button').onclick = () => startGame(d.key);
+          <span class="class-emblem" aria-hidden="true"><svg viewBox="0 0 64 64">${d.icon}</svg></span>
+          <span class="class-name">${d.key}</span>
+          <span class="class-role">${d.role}</span>
+          <span class="class-description">${d.desc}</span>
+          <span class="class-stats">HP ${s.maxHP} · MP ${s.maxMP}<br>
+          ATQ ${s.atk} · MAG ${s.matk} · DEF ${s.def}<br>
+          VEL ${s.spd} · Esquiva ${Math.round(getMissChance(s.spd) * 100)}%</span>`;
+        card.addEventListener('focus', () => selectClass(d.key));
+        card.onclick = () => selectClass(d.key);
         container.appendChild(card);
       });
+      selectClass(selectedClass);
     };
 
     const startGame = (cls) => {
@@ -3539,7 +3580,7 @@
       state.slimesKilled = 0; state.goblinsKilled = 0; state.demonsKilled = 0; state.trollKilled = 0;
 
       ovClass.classList.remove('visible');
-      flashEl.style.opacity = '0';
+      document.body.classList.remove('selecting');
       document.getElementById('hud').style.display = 'block';
       document.body.classList.add('playing');
       state.mode = 'playing';
@@ -3550,24 +3591,16 @@
       showToast(`Bem-vindo, ${cls}!`, '#ffea9c');
     };
 
-    // Inicia no Quarto
-    skyUniforms.topColor.value.setHex(0x1e2540);
-    skyUniforms.midColor.value.setHex(0x283459);
-    skyUniforms.bottomColor.value.setHex(0x3a4068);
-    roomGroup.visible = true;
+    // A seleção abre antes da cena e do HUD de gameplay.
+    roomGroup.visible = false;
     villageGroup.visible = false;
     farmGroup.visible = false;
     bossGroup.visible = false;
     cloudGroup.visible = false;
     moonMesh.visible = false;
     player.visible = false;
-    camera.position.copy(bedEyePos);
-    camera.lookAt(monitorCenter);
-    ovWake.classList.add('visible');
     buildClassCards();
-
-    document.getElementById('btn-sit-pc').onclick = () => { ovWake.classList.remove('visible'); state.mode = 'intro_move'; state.introTimer = 0; };
-    document.getElementById('btn-open-store').onclick = () => { ovLib.classList.remove('visible'); ovStore.classList.add('visible'); state.mode = 'intro_store'; renderStoreActions(); };
+    document.getElementById('confirm-class').onclick = () => startGame(selectedClass);
 
     // NPCs modal
     const ovNpc = document.getElementById('ov-npc');
@@ -3999,6 +4032,21 @@
 
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
+      if (state.mode === 'intro_class') {
+        if (['arrowleft', 'arrowright', 'a', 'd', 'enter'].includes(k)) {
+          e.preventDefault();
+          setInputMode('pc');
+          if (e.repeat) return;
+          if (k === 'enter') startGame(selectedClass);
+          else {
+            const index = classDefinitions.findIndex((d) => d.key === selectedClass);
+            const step = k === 'arrowleft' || k === 'a' ? -1 : 1;
+            const next = (index + step + classDefinitions.length) % classDefinitions.length;
+            selectClass(classDefinitions[next].key, true);
+          }
+        }
+        return;
+      }
       if (k === 'escape') releaseMouse();
       if (e.target instanceof HTMLElement && e.target.closest('select, input, textarea')) return;
       if (state.mode === 'playing' && !state.modalOpen && gameKeys.has(k)) setInputMode('pc');
@@ -4066,6 +4114,7 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, clock.getDelta());
       const now = clock.elapsedTime;
+      if (state.mode !== 'playing') return;
       fpsFrames++;
       fpsAccum += dt;
       if (fpsAccum >= 1.0) {
@@ -4103,40 +4152,6 @@
       });
 
       // Fluxo da introdução POV
-      if (state.mode === 'intro_move') {
-        state.introTimer += dt;
-        const t = Math.min(1, state.introTimer / 1.15);
-        camera.position.lerpVectors(bedEyePos, deskEyePos, t * t * (3 - 2 * t));
-        camera.lookAt(monitorCenter);
-        if (t >= 1) {
-          state.mode = 'intro_library';
-          document.getElementById('lbl-wallet-lib').textContent = `Saldo: R$ ${state.wallet.toFixed(2).replace('.', ',')}`;
-          ovLib.classList.add('visible');
-        }
-      } else if (state.mode === 'intro_store' && state.installing) {
-        state.installProgress = Math.min(1, state.installProgress + dt * 0.72);
-        const pct = Math.round(state.installProgress * 100);
-        const fill = document.getElementById('inst-fill');
-        const lbl = document.getElementById('lbl-inst-pct');
-        if (fill) fill.style.width = `${pct}%`;
-        if (lbl) lbl.textContent = `${pct}%`;
-        if (state.installProgress >= 1) { state.installing = false; state.installed = true; renderStoreActions(); }
-      } else if (state.mode === 'intro_suck') {
-        state.introTimer += dt;
-        const t = Math.min(1, state.introTimer / 1.25);
-        camera.position.lerpVectors(deskEyePos, new THREE.Vector3(0, 1.32, 2.08), t * t);
-        camera.fov = 58 + t * t * 56; camera.updateProjectionMatrix();
-        flashEl.style.opacity = `${Math.max(0, (t - 0.35) / 0.65)}`;
-        if (t >= 1) { state.mode = 'intro_class'; ovClass.classList.add('visible'); }
-      }
-
-      if (state.mode !== 'playing') {
-        tagEls.forEach((el) => { el.style.display = 'none'; });
-        enemies.forEach((e) => { e.uiEl.style.display = 'none'; });
-        renderer.render(scene, camera);
-        return;
-      }
-
       if (state.attackCooldown > 0) state.attackCooldown -= dt;
       if (state.specialCooldown > 0) state.specialCooldown -= dt;
       if (state.portalCooldown > 0) state.portalCooldown -= dt;
