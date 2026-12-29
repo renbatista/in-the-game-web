@@ -916,6 +916,20 @@
     #story-choices { display: flex; flex-wrap: wrap; gap: 6px; }
     #story-next { font-size: 12px; text-align: right; }
     #ov-npc .card { background: var(--paper); color: var(--ink); border-color: var(--burn); }
+    /* Texto escuro sobre o pergaminho dos diálogos. */
+    #story-text, #story-name, #story-next,
+    #ov-npc .card h2, #ov-npc .card p {
+      color: #382015;
+      text-shadow: none;
+    }
+    #story-next { color: #60391f; }
+    #story-choices .bag-button, #ov-npc .btn {
+      color: #382015;
+      background: #eac487;
+      border-color: #75421f;
+      text-shadow: none;
+    }
+
     @media (max-width: 600px), (max-height: 480px) {
       .story-paper { grid-template-columns: 65px minmax(0, 1fr); gap: 8px; padding: 8px; }
       .story-portrait { height: 56px; font-size: 25px; }
