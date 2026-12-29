@@ -61,3 +61,48 @@ frente do personagem e o impacto no peito do alvo. O cajado lança um orbe
 com partículas e runas no impacto. O arco mostra a flecha e sua fixação
 breve no alvo. O especial amplia o impacto. Partículas e anéis usam pools
 limitados, sem traços ligando os personagens.
+
+## Fim das classes e equipamentos
+
+Decisão do Renan em 28/12/2026. A jornada começa com o mesmo personagem,
+Espada de Madeira equipada e 200g. As peças são grupos separados sobre o
+corpo procedural preto. O acabamento dos modelos de equipamento fica para
+o Antigravity.
+
+| Slot | Item | Preço |
+| --- | --- | ---: |
+| Arma | Espada de Madeira | 60g |
+| Arma | Espada Tech, Cajado Tech, Arco Tech | 180g cada |
+| Apoio | Escudo Tech, Grimório Tech, Mochila-aljava | 120g cada |
+| Vestimenta | Armadura Tech, Capa Tech, Jaqueta Tech | 220g cada |
+
+A venda retorna 50% do preço. A Mercadora abre a loja e o Mestre redistribui
+os pontos por 50g. Equipamentos podem ser trocados fora do alcance de
+agressão dos inimigos. O Escudo substitui o especial por 1,2 s de guarda
+com redução de 60% do dano. O Grimório acrescenta 20 MP e 0,25 ao
+multiplicador do especial. A Mochila-aljava acrescenta 18% à velocidade
+de ataque e 6 pontos percentuais de crítico. Armadura dá 25 HP e 3 de
+defesa, Capa dá 5 de magia e 15 MP, Jaqueta dá 3 de agilidade e 2 de crítico.
+
+Cada atributo começa em 5. Há 3 pontos disponíveis por nível, incluindo o
+nível 1. HP = 80 + 8 × Vitalidade + 2 × Força. MP = 30 + 7 × Magia.
+Defesa = arredondar(2 + 1,2 × Vitalidade). Ataque físico = 5 + 3 × Força
+ou Destreza para o arco, mais o poder da arma. Magia = 5 + 3 × Magia,
+mais o poder do cajado. Crítico = arredondar(3 + 1,3 × Destreza), com
+mais 4 pontos percentuais no arco. Velocidade de movimento = 5,8 +
+0,12 × Agilidade. Velocidade de ataque = 1 + 0,025 × Destreza,
+com intervalo adicional de 0,75 para o arco. Bônus de equipamento
+somam-se aos valores derivados.
+
+Exemplos no nível 5, com arma Tech e sem apoio ou vestimenta.
+
+| Distribuição dos 15 pontos | Arma | HP | MP | Ataque usado | Defesa | Crítico |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| +15 Força | Espada | 160 | 65 | 73 | 8 | 10% |
+| +15 Magia | Cajado | 130 | 170 | 73 | 8 | 10% |
+| +15 Destreza | Arco | 130 | 65 | 72 | 8 | 33% |
+| +3 em cada atributo | Espada | 160 | 86 | 37 | 12 | 13% |
+
+O save versão 2 guarda nível, XP, ouro, atributos, itens e progresso das
+missões em `localStorage`. Saves antigos de classe reiniciam com aviso.
+Novo jogo exige confirmação antes de apagar o save.
