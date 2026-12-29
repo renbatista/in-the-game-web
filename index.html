@@ -1168,6 +1168,7 @@
   <script type="module" id="game-module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { createCombat, testContact, advanceProjectile } from './js/combat.mjs';
     import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
     // =========================================================================
@@ -4689,7 +4690,7 @@
     };
 
     const setZone = (rawZone, spawnX = 0, spawnZ = -10, yaw = 0) => {
-      pendingAttack = null;
+      combat.cancelAttack();
       const zoneName = normalizeZone(rawZone);
       state.zone = zoneName;
       roomGroup.visible = false;
@@ -5535,7 +5536,6 @@
     const projectiles = [];
     const slashFx = [];
     let swingTimer = 0;
-    let pendingAttack = null;
     let attackStyle = 'sword', guardTimer = 0;
     let locomotionPhase = 0;
     let jumpVelY = 0;
@@ -5546,7 +5546,22 @@
       grounded = false;
     };
     let camShakeTrauma = 0;   // 0..1 — tremor decrescente com curva quadrática
-    let hitStopTimer = 0;     // micro-pausa de impacto em segundos
+    // A simulação recebe tempo do loop e publica eventos independentes do desenho.
+    const combat = createCombat({
+      onEvent: (event) => window.dispatchEvent(new CustomEvent('combat:' + event.type, { detail: event })),
+      onContact: (attack) => {
+        if (state.mode !== 'playing') return;
+        if (attack.enemy) {
+          if (!attack.enemy.leashing) resolveEnemyContact(attack.enemy, attack.range);
+        } else if (attack.weapon === activeWeapon()) executeAttackHit(attack.isSpecial);
+      },
+      onStep: (step) => stepProjectiles(step)
+    });
+    const registerProjectile = (projectile) => {
+      const { x, y, z } = projectile.mesh.position;
+      projectile.position = { x, y, z };
+      projectiles.push(projectile);
+    };
 
     const addCameraShake = (amount) => {
       camShakeTrauma = Math.min(1, camShakeTrauma + amount);
@@ -5572,6 +5587,8 @@
       const critical = Math.random() * 100 < computePlayerStats().crit;
       const dmg = Math.max(3, Math.round((rawDmg - mitigation) * (critical ? 1.5 : 1)));
       enemy.hp = Math.max(0, enemy.hp - dmg);
+      combat.emit('acertou', { damage: dmg, target: enemy.kind,
+        point: { x: enemy.group.position.x, y: enemyChestY(enemy), z: enemy.group.position.z } });
       spawnImpact(enemy.group.position.x, enemyChestY(enemy), enemy.group.position.z, WEAPON_COLORS[weapon], isSpecial, weapon);
       showToast(`${critical ? 'Crítico! ' : ''}${enemy.stats.name}: -${dmg}`, isMagic ? '#67e8f9' : '#fde047');
 
@@ -5588,7 +5605,7 @@
       addCameraShake(isSpecial ? 0.48 : 0.22);
       // Micro hit-stop em ataques corpo a corpo ou especiais para dar peso ao golpe
       if (!isMagic || isSpecial) {
-        hitStopTimer = Math.max(hitStopTimer, isSpecial ? 0.055 : 0.03);
+        combat.freeze(isSpecial ? 0.055 : 0.03);
       }
 
       if (enemy.hp <= 0) {
@@ -5713,7 +5730,7 @@
       const mesh = createWeaponProjectile('bow', true);
       mesh.position.copy(getProjectileOrigin('bow'));
       scene.add(mesh);
-      projectiles.push({
+      registerProjectile({
         mesh, weapon: 'bow', target: findNearestEnemy(16), zone: state.zone,
         vx: fx, vz: fz, speed: 25, dmg: 0, isMagic: false, isSpecial: true,
         cosmetic: true, life: 0.9
@@ -5737,12 +5754,18 @@
         slash.position.set(player.position.x, player.position.y + 1.05, player.position.z);
         scene.add(slash);
         slashFx.push({ mesh: slash, life: 0.2, maxLife: 0.2 });
+        let hits = 0;
+        const attacker = { x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.rotation.y };
         for (const e of enemies) {
-          if (e.zone === state.zone && !e.dead &&
-            Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= range) {
-            damageEnemy(e, dmg, false, isSpecial, weapon);
+          if (e.zone !== state.zone || e.dead) continue;
+          const target = { x: e.group.position.x, y: e.group.position.y, z: e.group.position.z,
+            height: ENEMY_GLB_CONFIG[e.kind].targetHeight };
+          // O corte atual é radial. Os limites laterais e frontais preservam esse alcance.
+          if (testContact(attacker, target, { range })) {
+            damageEnemy(e, dmg, false, isSpecial, weapon); hits++;
           }
         }
+        if (!hits) combat.emit('errou', { weapon });
       } else {
         const isMagic = weapon === 'staff';
         const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 + s.specialPower : 1));
@@ -5750,7 +5773,7 @@
         mesh.position.copy(getProjectileOrigin(weapon));
         const target = findNearestEnemy(16);
         scene.add(mesh);
-        projectiles.push({ mesh, weapon, target, zone: state.zone,
+        registerProjectile({ mesh, weapon, target, zone: state.zone,
           vx: fx, vz: fz, speed: isSpecial ? 23 : 19, dmg, isMagic, isSpecial, life: 1 });
         // Pilar de luz vertical na área do alvo para o especial do cajado (sem linha)
         if (isMagic && isSpecial) {
@@ -5758,6 +5781,73 @@
           const pz = target ? target.group.position.z : player.position.z + fz * 4.5;
           spawnLightPillar(px, heightAt(px, pz), pz, WEAPON_COLORS.staff);
         }
+      }
+    };
+
+    const stepProjectiles = (step) => {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i], e = p.target;
+        if (p.zone !== state.zone) {
+          scene.remove(p.mesh); projectiles.splice(i, 1); continue;
+        }
+        p.life -= step;
+        const target = e && !e.dead && e.zone === p.zone
+          ? { x: e.group.position.x, y: enemyChestY(e), z: e.group.position.z } : null;
+        const moved = advanceProjectile(p.position, target, { x: p.vx, z: p.vz }, p.speed, step);
+        p.position = moved.position;
+        if (moved.arrived) {
+          if (!p.cosmetic) {
+            if (p.isSpecial && p.isMagic) {
+              for (const ao of enemies) {
+                if (ao.zone === state.zone && !ao.dead &&
+                    Math.hypot(ao.group.position.x - e.group.position.x, ao.group.position.z - e.group.position.z) < 3.6) {
+                  damageEnemy(ao, p.dmg, true, true, p.weapon);
+                }
+              }
+            } else damageEnemy(e, p.dmg, p.isMagic, p.isSpecial, p.weapon);
+          } else spawnImpact(e.group.position.x, enemyChestY(e), e.group.position.z, WEAPON_COLORS.bow, false, 'bow');
+          let retained = false;
+          if (p.weapon === 'bow' && !e.dead && stuckArrows.length < 12) {
+            const dx = e.group.position.x - p.position.x, dy = enemyChestY(e) - p.position.y;
+            const dz = e.group.position.z - p.position.z, d = Math.hypot(dx, dy, dz) || 1;
+            const ox = -dx / d * 0.45, oz = -dz / d * 0.45;
+            p.mesh.position.set(e.group.position.x + ox, enemyChestY(e), e.group.position.z + oz);
+            stuckArrows.push({ mesh: p.mesh, target: e, ox, oz, life: 0.4 });
+            retained = true;
+          }
+          if (!retained) scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        } else if (p.life <= 0) {
+          if (!p.cosmetic) combat.emit('errou', { weapon: p.weapon });
+          scene.remove(p.mesh); projectiles.splice(i, 1);
+        }
+      }
+    };
+
+    const resolveEnemyContact = (e, range) => {
+      if (e.dead || e.zone !== state.zone || state.mode !== 'playing') return;
+      const attacker = { x: e.group.position.x, y: e.group.position.y, z: e.group.position.z, yaw: e.group.rotation.y };
+      const target = { x: player.position.x, y: player.position.y, z: player.position.z, height: 1.78 };
+      const point = testContact(attacker, target, { range, maxHeight: ENEMY_GLB_CONFIG[e.kind].targetHeight });
+      if (!point) {
+        combat.emit('errou', { attacker: e.kind }); showToast('Esquivou!', '#86efac'); return;
+      }
+      const ps = computePlayerStats();
+      if (Math.random() < getMissChance(ps.spd)) {
+        combat.emit('errou', { attacker: e.kind }); showToast(`MISS! (${e.stats.name})`, '#a5f3fc'); return;
+      }
+      const defended = guardTimer > 0;
+      const dmg = Math.max(1, Math.round(Math.max(2, e.stats.atk - Math.round(ps.def * 0.65)) * (defended ? 0.4 : 1)));
+      state.hp = Math.max(0, state.hp - dmg);
+      combat.emit(defended ? 'foi_defendido' : 'acertou', { attacker: e.kind, damage: dmg, point });
+      spawnImpact(player.position.x, player.position.y + 1.0, player.position.z, 0xff765e, e.kind === 'troll');
+      addCameraShake(e.kind === 'troll' ? 0.55 : 0.36);
+      showToast(`-${dmg} HP`, '#fca5a5');
+      updateHud();
+      if (state.hp <= 0) {
+        state.hp = Math.max(1, Math.round(ps.maxHP * 0.5)); state.mp = ps.maxMP;
+        showToast('Você caiu! Voltando à Vila...', '#fb923c');
+        setZone('village', 0, -11, 0);
       }
     };
 
@@ -5796,7 +5886,8 @@
         active: true, weapon, itemId, isSpecial, t: 0, duration,
         extraArrowsFired: 0, hadTarget: Boolean(target)
       };
-      pendingAttack = { timer: weapon === 'staff' ? 0.16 : 0.12, isSpecial, weapon };
+      const contactTime = weapon === 'staff' ? 0.16 : 0.12;
+      combat.startAttack({ duration, weapon, isSpecial, contacts: [{ progress: contactTime / duration }] });
     };
 
     // Controles Touch + Teclado/Mouse
@@ -6055,13 +6146,15 @@
     };
 
     const clock = new THREE.Clock();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) clock.getDelta(); });
     let fpsFrames = 0;
     let fpsAccum = 0;
 
     const animate = () => {
       requestAnimationFrame(animate);
       updateQualityPanel(performance.now());
-      const dt = Math.min(0.05, clock.getDelta());
+      const realDt = clock.getDelta();
+      const dt = Math.min(0.05, realDt);
       const now = clock.elapsedTime;
       updateStory(dt);
       if (state.mode === 'arrival') {
@@ -6112,9 +6205,9 @@
       if (state.portalCooldown > 0) state.portalCooldown -= dt;
       btnAttackEl.classList.toggle('cooldown', state.attackCooldown > 0);
       btnSpecialEl.classList.toggle('cooldown', state.specialCooldown > 0 || state.mp < 12);
-      if (hitStopTimer > 0) hitStopTimer = Math.max(0, hitStopTimer - dt);
-      // Durante o hit-stop, reduz o tempo da simulação para dar peso ao impacto sem travar a câmera
-      const simDt = hitStopTimer > 0 ? dt * 0.12 : dt;
+      // A animação acompanha a fração real em hit-stop, sem descartar o restante do frame.
+      const stoppedDt = Math.min(dt, combat.hitStopRemaining);
+      const simDt = dt - stoppedDt + stoppedDt * 0.12;
 
       // Movimento relativo à câmera
       let mx = joyVec.x, my = joyVec.y;
@@ -6176,13 +6269,7 @@
       wasOnGround = grounded;
       if (landTimer > 0) landTimer = Math.max(0, landTimer - simDt);
 
-      if (pendingAttack) {
-        pendingAttack.timer -= simDt;
-        if (pendingAttack.timer <= 0) {
-          const atk = pendingAttack; pendingAttack = null;
-          if (atk.weapon === activeWeapon()) executeAttackHit(atk.isSpecial);
-        }
-      }
+      combat.advance(realDt);
 
       // Helpers de easing natural: prepara devagar, golpeia rápido, volta suave
       const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -6307,11 +6394,11 @@
         bookMount.rotation.x += Math.sin(now * 1.6 + 1.2) * 0.035;
       }
 
-      // Animação de ataque fluida por arma, mantendo impacto alinhado a pendingAttack.timer
+      // A pose lê o progresso do golpe calculado pela simulação fixa.
       let showTrail = false;
       let isWoodTrail = false;
       if (attackAnim?.active) {
-        attackAnim.t += simDt;
+        attackAnim.t = combat.attackElapsed;
         const { t, duration, weapon, itemId, isSpecial } = attackAnim;
         const isWood = itemId === 'wood';
         if (t >= duration) {
@@ -6638,56 +6725,12 @@
         camShakeTrauma = Math.max(0, camShakeTrauma - 2.6 * dt);
       }
 
-      // Projéteis visíveis seguem o peito do alvo enquanto ele estiver vivo.
-      for (let i = projectiles.length - 1; i >= 0; i--) {
-        const p = projectiles[i];
-        p.life -= simDt;
-        let hit = false, retained = false;
-        const e = p.target;
-        if (p.zone !== state.zone) { scene.remove(p.mesh); projectiles.splice(i, 1); continue; }
-        if (e && !e.dead && e.zone === p.zone) {
-          const dx = e.group.position.x - p.mesh.position.x;
-          const dy = enemyChestY(e) - p.mesh.position.y;
-          const dz = e.group.position.z - p.mesh.position.z;
-          const d = Math.hypot(dx, dy, dz);
-          const step = p.speed * simDt;
-          if (d <= step + 0.45) {
-            if (!p.cosmetic) {
-              if (p.isSpecial && p.isMagic) {
-                for (const ao of enemies) {
-                  if (ao.zone === state.zone && !ao.dead &&
-                    Math.hypot(ao.group.position.x - e.group.position.x, ao.group.position.z - e.group.position.z) < 3.6) {
-                    damageEnemy(ao, p.dmg, true, true, p.weapon);
-                  }
-                }
-              } else {
-                damageEnemy(e, p.dmg, p.isMagic, p.isSpecial, p.weapon);
-              }
-            } else {
-              spawnImpact(e.group.position.x, enemyChestY(e), e.group.position.z, WEAPON_COLORS.bow, false, 'bow');
-            }
-            hit = true;
-            if (p.weapon === 'bow' && !e.dead && stuckArrows.length < 12) {
-              const ox = -dx / (d || 1) * 0.45, oz = -dz / (d || 1) * 0.45;
-              p.mesh.position.set(e.group.position.x + ox, enemyChestY(e), e.group.position.z + oz);
-              stuckArrows.push({ mesh: p.mesh, target: e, ox, oz, life: 0.4 });
-              retained = true;
-            }
-          } else {
-            p.mesh.position.x += dx / d * step;
-            p.mesh.position.y += dy / d * step;
-            p.mesh.position.z += dz / d * step;
-            p.mesh.lookAt(e.group.position.x, enemyChestY(e), e.group.position.z);
-          }
-        } else {
-          p.mesh.position.x += p.vx * p.speed * simDt;
-          p.mesh.position.z += p.vz * p.speed * simDt;
-          p.mesh.rotation.y = Math.atan2(p.vx, p.vz);
-        }
-        if (hit || p.life <= 0) {
-          if (!retained) scene.remove(p.mesh);
-          projectiles.splice(i, 1);
-        }
+      // O desenho apenas copia a posição calculada no passo fixo.
+      for (const p of projectiles) {
+        p.mesh.position.set(p.position.x, p.position.y, p.position.z);
+        if (p.target && !p.target.dead && p.target.zone === p.zone) {
+          p.mesh.lookAt(p.target.group.position.x, enemyChestY(p.target), p.target.group.position.z);
+        } else p.mesh.rotation.y = Math.atan2(p.vx, p.vz);
       }
 
       // IA inimigos + barras projetadas
@@ -6819,27 +6862,6 @@
               addCameraShake(0.55);
             }
 
-            if (dist > hitRange) {
-              showToast('Esquivou!', '#86efac');
-            } else {
-              const ps = computePlayerStats();
-              if (Math.random() < getMissChance(ps.spd)) {
-                showToast(`MISS! (${e.stats.name})`, '#a5f3fc');
-              } else {
-                const dmg = Math.max(1, Math.round(Math.max(2, e.stats.atk - Math.round(ps.def * 0.65)) * (guardTimer > 0 ? 0.4 : 1)));
-                state.hp = Math.max(0, state.hp - dmg);
-                spawnImpact(player.position.x, player.position.y + 1.0, player.position.z, 0xff765e, e.kind === 'troll');
-                addCameraShake(e.kind === 'troll' ? 0.55 : 0.36);
-                showToast(`-${dmg} HP`, '#fca5a5');
-                updateHud();
-                if (state.hp <= 0) {
-                  state.hp = Math.max(1, Math.round(ps.maxHP * 0.5));
-                  state.mp = ps.maxMP;
-                  showToast('Você caiu! Voltando à Vila...', '#fb923c');
-                  setZone('village', 0, -11, 0);
-                }
-              }
-            }
           }
         // Estado 2: recuperação do golpe (strike)
         } else if (e.strikeTimer > 0) {
@@ -6888,6 +6910,7 @@
             }
           } else if (e.atkTimer <= 0) {
             e.windupTimer = e.windupDuration;
+            combat.scheduleAttack({ enemy: e, range: hitRange, duration: e.windupDuration, contacts: [{ progress: 1 }] });
             if (e.glb) playEnemyAction(e, 'Attack', 0.08, true);
             else if (e.kind === 'goblin') e.parts.torso.rotation.z = 0;
           }
