@@ -176,6 +176,18 @@ Dano, recarga, alcance, custo de MP, loja, mapa, controles e save permaneceram
 intactos; o acerto de gameplay continua no mesmo instante de `pendingAttack.timer`
 (`0.16s` cajado, `0.12s` espada/arco/desarmado).
 
+### Posições de repouso aprovadas (29/12/2026)
+
+Valores locais exatos de repouso aplicados em cada encaixe (parado, andando e
+retorno do ataque); na mira/conjuração a arma endireita e retorna a estes valores:
+
+- **Espada (mão direita / `armR.socket`):** pos `(-0.040, 0.040, 0.030)` · rot `(0.550, -1.937, -0.698)` rad (`31.5°, -111.0°, -40.0°`). A Espada de Madeira compartilha os mesmos valores.
+- **Cajado (mão direita / `armR.socket`):** pos `(0.030, -0.200, -0.300)` · rot `(0.471, -1.798, -0.419)` rad (`27.0°, -103.0°, -24.0°`).
+- **Arco Tech (mão direita / `armR.socket`):** pos `(-0.010, 0.350, 0.230)` · rot `(1.902, 1.588, 2.653)` rad (`109.0°, 91.0°, 152.0°`).
+- **Grimório (aberto, flutuando ao lado esquerdo, preso ao tronco):** pos `(-0.560, 0.400, 0.140)` · rot `(-0.320, 0.280, 0.060)` rad (`-18.3°, 16.0°, 3.4°`), com balanço leve de levitação por cima.
+- **Escudo (mão esquerda / `armL.socket`):** pos `(-0.030, 0.040, 0.210)` · rot `(1.501, -1.449, 0.646)` rad (`86.0°, -83.0°, 37.0°`).
+- **Aljava (costas / `socket_back`):** pos `(0.100, 0.020, -0.050)` · rot `(-0.080, 0.000, 0.420)` rad (`-4.6°, 0.0°, 24.1°`).
+
 ## HUD da Loja da Vila
 
 A loja usa o pergaminho facetado Quaternius aprovado pelo Renan, com rolos,
