@@ -1951,81 +1951,495 @@
     // =========================================================================
     // 5. PROTAGONISTA ANIME + 3 KITS COM OUTLINE
     // =========================================================================
-    const player = new THREE.Group();
-    const bodyRig = new THREE.Group();
-    player.add(bodyRig);
+    // Modelo procedural aprovado, com peças independentes nos sockets articulados.
+    const createPlayerModel = () => {
+      const mat = (color, roughness = 0.75, metalness = 0) =>
+        new THREE.MeshStandardMaterial({ color, roughness, metalness });
+      let M={
+        skin:mat(0xc98a5e,0.62), hair:mat(0x1c1410,0.85),
+        black:mat(0x17171d,0.8), charcoal:mat(0x30303c,0.85),
+        boot:mat(0x2e2018,0.8), belt:mat(0x4a3018,0.8),
+        gold:mat(0xe0aa4a,0.35,0.55), bronze:mat(0xc08a44,0.42,0.55),
+        steel:mat(0xd7e2ec,0.3,0.55), darkSteel:mat(0x5a6672,0.4,0.9),
+        wood:mat(0x7a4f28,0.85), navy:mat(0x1e3260,0.85),
+        orange:mat(0xd96a1e,0.8), purple:mat(0x4a2a6b,0.7),
+        pages:mat(0xe8dcc0,0.95), jacket:mat(0x3f5a3a,0.85),
+        cyan:new THREE.MeshStandardMaterial({color:0x54e0ff,emissive:0x18b8e8,emissiveIntensity:1.6,roughness:0.3}),
+        eye:mat(0x14100c,0.35)
+      };
+      M.navy.side=THREE.DoubleSide;
 
-    const legL = addBox(bodyRig, 0.20, 0.72, 0.20, -0.14, 0.36, 0, 0x191a24, true);
-    const legR = addBox(bodyRig, 0.20, 0.72, 0.20, 0.14, 0.36, 0, 0x191a24, true);
-    addBox(bodyRig, 0.50, 0.66, 0.28, 0, 1.03, 0, 0x1d1e29, true);
-    const armL = addBox(bodyRig, 0.16, 0.56, 0.16, -0.34, 1.01, 0, 0xf2c9a6, true);
-    const armR = addBox(bodyRig, 0.16, 0.56, 0.16, 0.34, 1.01, 0, 0xf2c9a6, true);
+      function mesh(geo,material,x,y,z,parent){
+        let m=new THREE.Mesh(geo,material);
+        m.position.set(x||0,y||0,z||0);m.castShadow=true;
+        if(parent)parent.add(m);
+        return m;
+      }
+      function capsule(r,len,material,x,y,z,parent){
+        return mesh(new THREE.CapsuleGeometry(r,len,6,14),material,x,y,z,parent);
+      }
 
-    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), mat(0xf2c9a6));
-    pHead.position.y = 1.62;
-    pHead.castShadow = true;
-    addOutline(pHead, 1.06);
-    bodyRig.add(pHead);
+      /* ---------- personagem: hierarquia articulada ---------- */
+      let hero=new THREE.Group();hero.name='PersonagemNovo';hero.scale.setScalar(0.9);hero.position.y=0.031;
+      let hips=new THREE.Group();hips.position.y=0.96;hips.name='hips';hero.add(hips);
+      // quadril / cinto
+      let pelvis=mesh(new THREE.SphereGeometry(0.165,20,16),M.charcoal,0,0.01,0,hips);
+      pelvis.scale.set(1.12,0.78,0.82);
+      let belt=mesh(new THREE.CylinderGeometry(0.175,0.185,0.09,20),M.belt,0,0.1,0,hips);
+      belt.scale.z=0.8;
+      mesh(new THREE.BoxGeometry(0.09,0.07,0.03),M.gold,0,0.1,0.145,hips);
+      // saia da túnica
+      let skirt=mesh(new THREE.CylinderGeometry(0.185,0.235,0.2,20,1,true),M.black,0,-0.05,0,hips);
+      skirt.scale.z=0.82;skirt.material=M.black;
 
-    // Rosto anime sem óculos (visível quando o jogador gira a câmera)
-    const pFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.38, 0.36),
-      new THREE.MeshBasicMaterial({ map: createAnimeFaceTexture({ eyeColor: '#38bdf8', blush: false, smile: true, skin: '#f2c9a6' }), transparent: true })
-    );
-    pFace.position.set(0, 1.60, 0.25);
-    bodyRig.add(pFace);
+      let torso=new THREE.Group();torso.position.y=0.12;torso.name='torso';hips.add(torso);
+      let chest=mesh(new THREE.CylinderGeometry(0.2,0.155,0.5,22),M.black,0,0.22,0,torso);
+      chest.scale.z=0.74;
+      let pecs=mesh(new THREE.SphereGeometry(0.2,22,16),M.black,0,0.42,0,torso);
+      pecs.scale.set(1.12,0.72,0.76);
+      // gola e fecho tech (magia + tecnologia)
+      let collar=mesh(new THREE.TorusGeometry(0.1,0.028,10,22),M.charcoal,0,0.52,0.01,torso);
+      collar.rotation.x=Math.PI/2.25;
+      mesh(new THREE.OctahedronGeometry(0.032),M.cyan,0,0.44,0.155,torso);
+      let zip=mesh(new THREE.BoxGeometry(0.018,0.4,0.012),M.darkSteel,0,0.24,0.148,torso);
 
-    // Cabelo preto liso com degradê nas laterais e mechas pontudas anime (topete solto)
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(0x14151c));
-    hairCap.position.set(0, 1.67, -0.02);
-    addOutline(hairCap, 1.05);
-    bodyRig.add(hairCap);
-    for (let s = -1; s <= 1; s++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), mat(0x14151c));
-      spike.position.set(s * 0.11, 1.93 - Math.abs(s) * 0.04, 0.14);
-      spike.rotation.x = 0.65;
-      spike.rotation.z = -s * 0.25;
-      bodyRig.add(spike);
-    }
+      let headG=new THREE.Group();headG.position.y=0.56;headG.name='head';torso.add(headG);
+      capsule(0.05,0.05,M.skin,0,0.0,0,headG); // pescoço
+      let head=mesh(new THREE.SphereGeometry(0.155,26,22),M.skin,0,0.17,0,headG);
+      head.scale.set(0.92,1.08,0.96);
+      let jaw=mesh(new THREE.SphereGeometry(0.11,20,16),M.skin,0,0.07,0.035,headG);
+      jaw.scale.set(0.9,0.8,0.9);
+      // rosto (sem óculos)
+      [-0.055,0.055].forEach(function(x){
+        let e=mesh(new THREE.SphereGeometry(0.017,12,10),M.eye,x,0.185,0.14,headG);
+        e.scale.z=0.55;
+        let brow=mesh(new THREE.BoxGeometry(0.05,0.011,0.012),M.hair,x,0.225,0.143,headG);
+        brow.rotation.z=x<0?0.12:-0.12;
+      });
+      let nose=mesh(new THREE.ConeGeometry(0.02,0.05,10),M.skin,0,0.14,0.155,headG);
+      nose.rotation.x=Math.PI/2.3;
+      let mouth=mesh(new THREE.TorusGeometry(0.032,0.007,8,16,Math.PI*0.8),mat(0x8a4f38,0.7),0,0.085,0.135,headG);
+      mouth.rotation.z=Math.PI*1.1;mouth.rotation.x=-0.15;
+      [-0.145,0.145].forEach(function(x){
+        let ear=mesh(new THREE.SphereGeometry(0.035,12,10),M.skin,x,0.17,0,headG);
+        ear.scale.set(0.45,0.8,0.65);
+      });
+      // cabelo curto
+      let hairTop=mesh(new THREE.SphereGeometry(0.163,26,20),M.hair,0,0.215,-0.018,headG);
+      hairTop.scale.set(0.96,0.92,1.0);
+      let hairBack=mesh(new THREE.SphereGeometry(0.15,22,18),M.hair,0,0.14,-0.055,headG);
+      hairBack.scale.set(0.95,1.05,0.8);
+      for(let hi=0;hi<5;hi++){
+        let fringe=mesh(new THREE.ConeGeometry(0.038,0.11,8),M.hair,-0.1+hi*0.05,0.27,0.125,headG);
+        fringe.rotation.x=2.75;fringe.rotation.z=(hi-2)*0.14;
+      }
 
-    // O mesmo corpo recebe peças independentes de equipamento.
-    const gear = {};
-    const piece = (id) => {
-      const group = new THREE.Group();
-      gear[id] = group; group.visible = false; bodyRig.add(group);
-      return group;
+      /* braços */
+      function buildArm(side){ // side: 1 = direito(+x), -1 = esquerdo
+        let shoulder=new THREE.Group();
+        shoulder.position.set(0.245*side,0.46,0);
+        shoulder.name=side>0?'upper_arm_r':'upper_arm_l';
+        torso.add(shoulder);
+        let delt=mesh(new THREE.SphereGeometry(0.088,18,14),M.black,0.01*side,0.01,0,shoulder);
+        delt.scale.set(1,1.15,1);
+        capsule(0.062,0.17,M.black,0,-0.15,0,shoulder); // manga
+        let elbow=new THREE.Group();elbow.position.y=-0.3;elbow.name=side>0?'forearm_r':'forearm_l';
+        shoulder.add(elbow);
+        capsule(0.052,0.15,M.skin,0,-0.13,0,elbow);
+        let wrist=mesh(new THREE.CylinderGeometry(0.055,0.06,0.07,14),M.belt,0,-0.24,0,elbow);
+        let hand=new THREE.Group();hand.position.y=-0.3;hand.name=side>0?'hand_r':'hand_l';
+        elbow.add(hand);
+        let palm=mesh(new THREE.SphereGeometry(0.058,16,12),M.skin,0,-0.035,0,hand);
+        palm.scale.set(0.85,1.25,0.95);
+        let thumb=capsule(0.018,0.035,M.skin,-0.045*side,-0.05,0.03,hand);
+        thumb.rotation.z=0.7*side;
+        let socket=new THREE.Group();
+        socket.position.set(0,-0.06,0.02);
+        socket.name=side>0?'socket_hand_r':'socket_hand_l';
+        hand.add(socket);
+        return {shoulder:shoulder,elbow:elbow,hand:hand,socket:socket};
+      }
+      let armR=buildArm(1),armL=buildArm(-1);
+
+      /* pernas */
+      function buildLeg(side){
+        let hip=new THREE.Group();hip.position.set(0.105*side,-0.03,0);
+        hip.name=side>0?'thigh_r':'thigh_l';hips.add(hip);
+        capsule(0.085,0.3,M.charcoal,0,-0.21,0,hip);
+        let knee=new THREE.Group();knee.position.y=-0.43;knee.name=side>0?'shin_r':'shin_l';hip.add(knee);
+        capsule(0.063,0.28,M.charcoal,0,-0.2,0,knee);
+        let bootTop=mesh(new THREE.CylinderGeometry(0.075,0.068,0.16,16),M.boot,0,-0.33,0,knee);
+        let foot=new THREE.Group();foot.position.y=-0.47;foot.name=side>0?'foot_r':'foot_l';knee.add(foot);
+        let shoe=mesh(new THREE.BoxGeometry(0.11,0.075,0.27),M.boot,0,-0.005,0.055,foot);
+        let toe=mesh(new THREE.SphereGeometry(0.056,14,12),M.boot,0,-0.01,0.185,foot);
+        toe.scale.set(0.98,0.68,1);
+        mesh(new THREE.BoxGeometry(0.115,0.028,0.29),mat(0x1a120c,0.9),0,-0.05,0.06,foot);
+        return {hip:hip,knee:knee,foot:foot};
+      }
+      let legR=buildLeg(1),legL=buildLeg(-1);
+
+      /* sockets extras */
+      function addSocket(name,parent,x,y,z){
+        let s=new THREE.Group();s.name=name;s.position.set(x,y,z);parent.add(s);return s;
+      }
+      let socketBack=addSocket('socket_back',torso,0,0.34,-0.17);
+      let socketChest=addSocket('socket_chest',torso,0,0.3,0.16);
+      let socketHead=addSocket('socket_head',headG,0,0.34,0);
+      let allSockets=[armR.socket,armL.socket,socketBack,socketChest,socketHead];
+
+      // Geometrias da vitrine aprovada, sem os suportes de exposição.
+      const createShopItems = () => {
+        function M(color,rough,metal,extra){
+          let o={color:color,roughness:(rough==null?0.65:rough),metalness:(metal==null?0.05:metal)};
+          if(extra)for(let k in extra)o[k]=extra[k];
+          return new THREE.MeshStandardMaterial(o);
+        }
+        function add(parent,geo,mat,x,y,z,rx,ry,rz){
+          let m=new THREE.Mesh(geo,mat);
+          m.position.set(x||0,y||0,z||0);
+          m.rotation.set(rx||0,ry||0,rz||0);
+          m.castShadow=true; m.receiveShadow=true;
+          parent.add(m); return m;
+        }
+        function box(p,w,h,d,mat,x,y,z,rx,ry,rz){return add(p,new THREE.BoxGeometry(w,h,d),mat,x,y,z,rx,ry,rz);}
+        function cyl(p,rt,rb,h,mat,x,y,z,rx,ry,rz,seg){return add(p,new THREE.CylinderGeometry(rt,rb,h,seg||18),mat,x,y,z,rx,ry,rz);}
+        function sph(p,r,mat,x,y,z,sx,sy,sz){
+          let m=add(p,new THREE.SphereGeometry(r,20,14),mat,x,y,z);
+          m.scale.set(sx||1,sy||1,sz||1); return m;
+        }
+        function cone(p,r,h,mat,x,y,z,rx,ry,rz){return add(p,new THREE.ConeGeometry(r,h,18),mat,x,y,z,rx,ry,rz);}
+        function torus(p,r,t,mat,x,y,z,rx,ry,rz,arc){return add(p,new THREE.TorusGeometry(r,t,10,28,arc||Math.PI*2),mat,x,y,z,rx,ry,rz);}
+        function tube(p,pts,r,mat,seg){
+          let curve=new THREE.CatmullRomCurve3(pts.map(function(q){return new THREE.Vector3(q[0],q[1],q[2]);}));
+          return add(p,new THREE.TubeGeometry(curve,seg||32,r,8,false),mat,0,0,0);
+        }
+        function extrude(p,shape,depth,mat,x,y,z,bevel){
+          let geo=new THREE.ExtrudeGeometry(shape,{
+            depth:depth,bevelEnabled:bevel!==false,bevelThickness:0.03,bevelSize:0.03,bevelSegments:2,curveSegments:24
+          });
+          geo.translate(0,0,-depth/2);
+          return add(p,geo,mat,x,y,z);
+        }
+
+        /* shared palette */
+        let STEEL=M(0xc9d4e2,0.28,0.95), STEEL_D=M(0x7d8b9e,0.4,0.9),
+            GOLD=M(0xd9a441,0.32,0.95), BRONZE=M(0xb07a3a,0.38,0.92),
+            BRONZE_D=M(0x7d5326,0.45,0.9), WOOD=M(0x7a4a22,0.8,0),
+            WOOD_D=M(0x54300f,0.85,0), LEATHER=M(0x6b3d1c,0.75,0),
+            CREAM=M(0xf2e3bd,0.9,0),
+            CYAN=M(0x39d6e8,0.25,0.1,{emissive:0x0e7d92,emissiveIntensity:1.5}),
+            VIOLET=M(0x9a6bff,0.25,0.1,{emissive:0x4d21b8,emissiveIntensity:1.4}),
+            AMBER=M(0xffb340,0.3,0.1,{emissive:0x9a5200,emissiveIntensity:1.2});
+
+        /* ================================================================
+           OS 9 ITENS — cada função monta o item só com geometria
+           ================================================================ */
+
+        function buildEspada(){
+          let g=new THREE.Group();
+          let s=new THREE.Shape();               /* lâmina: silhueta extrudada */
+          s.moveTo(-0.11,0); s.lineTo(0.11,0); s.lineTo(0.085,1.05);
+          s.quadraticCurveTo(0.05,1.32,0,1.48);
+          s.quadraticCurveTo(-0.05,1.32,-0.085,1.05); s.closePath();
+          extrude(g,s,0.055,STEEL,0,-0.18,0);
+          box(g,0.035,1.02,0.075,STEEL_D,0,0.36,0);                 /* sulco central */
+          for(let i=0;i<3;i++)box(g,0.05,0.09,0.02,CYAN,0,0.05+i*0.34,0.045,0,0,0.6); /* runas */
+          cyl(g,0.05,0.05,0.72,GOLD,0,-0.24,0,0,0,Math.PI/2);       /* guarda */
+          sph(g,0.085,GOLD,-0.38,-0.24,0); sph(g,0.085,GOLD,0.38,-0.24,0);
+          sph(g,0.11,BRONZE,0,-0.24,0,1,0.8,0.8);
+          cyl(g,0.062,0.068,0.42,LEATHER,0,-0.52,0);                /* cabo */
+          for(let j=0;j<4;j++)torus(g,0.068,0.014,WOOD_D,0,-0.38-j*0.1,0,Math.PI/2);
+          sph(g,0.1,GOLD,0,-0.8,0);                                  /* pomo */
+          add(g,new THREE.OctahedronGeometry(0.075),CYAN,0,-0.8,0.07);
+          return g;
+        }
+
+        function buildCajado(){
+          let g=new THREE.Group();
+          tube(g,[[0,-1.05,0],[0.05,-0.4,0],[-0.04,0.3,0],[0,0.78,0]],0.055,WOOD,32); /* haste curva */
+          cyl(g,0.07,0.045,0.2,GOLD,0,-1.08,0);
+          [ -0.55,0.05,0.62 ].forEach(function(y){torus(g,0.062,0.02,BRONZE,y===0.05?-0.01:0.02,y,0,Math.PI/2);});
+          torus(g,0.3,0.045,GOLD,0,1.02,0,0,0,Math.PI*0.72,Math.PI*1.55);  /* crescente */
+          sph(g,0.06,GOLD,-0.29,1.18,0); sph(g,0.06,GOLD,0.29,1.18,0);
+          let crystal=add(g,new THREE.OctahedronGeometry(0.21),VIOLET,0,1.02,0);
+          crystal.scale.set(0.75,1.35,0.75);
+          torus(g,0.16,0.018,CYAN,0,1.02,0,Math.PI/2.4,0.4,0);       /* anel de energia */
+          tube(g,[[0.14,0.72,0.05],[0.24,0.5,0.08],[0.2,0.34,0.05]],0.012,LEATHER,16); /* cordão */
+          add(g,new THREE.OctahedronGeometry(0.055),AMBER,0.2,0.28,0.05);
+          return g;
+        }
+
+        function buildArco(){
+          let g=new THREE.Group();
+          let limbMat=M(0x2e3d52,0.35,0.7);
+          tube(g,[[-0.62,1.05,0],[-0.3,0.62,0.06],[-0.1,0.18,0.02],[0,0,0]],0.05,limbMat,28);
+          tube(g,[[-0.62,-1.05,0],[-0.3,-0.62,0.06],[-0.1,-0.18,0.02],[0,0,0]],0.05,limbMat,28);
+          [[-0.44,0.84],[-0.2,0.42],[-0.44,-0.84],[-0.2,-0.42]].forEach(function(q){
+            box(g,0.16,0.2,0.11,STEEL_D,q[0],q[1],0.03,0,0,q[1]>0?-0.7:0.7);   /* segmentos tech */
+            sph(g,0.035,CYAN,q[0],q[1],0.1);
+          });
+          sph(g,0.07,CYAN,-0.62,1.05,0); sph(g,0.07,CYAN,-0.62,-1.05,0);
+          tube(g,[[-0.62,1.05,0],[-0.68,0,0],[-0.62,-1.05,0]],0.011,M(0xe8e2d2,0.6,0),24); /* corda */
+          cyl(g,0.065,0.065,0.34,LEATHER,0,0,0);
+          box(g,0.14,0.3,0.14,BRONZE,0.02,0,0);                      /* corpo central */
+          add(g,new THREE.OctahedronGeometry(0.085),CYAN,0.1,0,0);  /* núcleo de energia */
+          torus(g,0.09,0.016,GOLD,0.16,0.34,0,0,Math.PI/2);          /* mira */
+          cyl(g,0.016,0.016,1.15,WOOD,-0.12,0,0,0,0,Math.PI/2);      /* flecha encaixada */
+          cone(g,0.045,0.16,STEEL,0.52,0,0,0,0,-Math.PI/2);
+          box(g,0.16,0.13,0.015,CYAN,-0.62,0,0);
+          box(g,0.16,0.015,0.13,CYAN,-0.62,0,0);
+          return g;
+        }
+
+        function shieldShape(w,h){
+          let s=new THREE.Shape();
+          s.moveTo(-w,h*0.42);
+          s.quadraticCurveTo(0,h*0.58,w,h*0.42);
+          s.quadraticCurveTo(w*1.02,-h*0.1,w*0.55,-h*0.34);
+          s.quadraticCurveTo(w*0.25,-h*0.52,0,-h*0.58);
+          s.quadraticCurveTo(-w*0.25,-h*0.52,-w*0.55,-h*0.34);
+          s.quadraticCurveTo(-w*1.02,-h*0.1,-w,h*0.42);
+          return s;
+        }
+        function buildEscudo(){
+          let g=new THREE.Group();
+          extrude(g,shieldShape(0.62,1.55),0.1,BRONZE,0,0,-0.03);    /* borda */
+          extrude(g,shieldShape(0.54,1.42),0.12,M(0x33507e,0.45,0.35),0,0.02,0.01); /* campo azul */
+          box(g,0.16,1.05,0.05,GOLD,0,0.05,0.1);                     /* cruz */
+          box(g,0.78,0.16,0.05,GOLD,0,0.3,0.1);
+          sph(g,0.19,STEEL,0,0.08,0.12,1,1,0.55);                    /* umbo */
+          add(g,new THREE.OctahedronGeometry(0.09),CYAN,0,0.08,0.24);
+          [[-0.48,0.52],[0.48,0.52],[-0.52,0.02],[0.52,0.02],[-0.3,-0.42],[0.3,-0.42],[0,-0.66]]
+            .forEach(function(q){sph(g,0.045,GOLD,q[0],q[1],0.06);}); /* rebites */
+          torus(g,0.2,0.035,LEATHER,0,0.05,-0.16,0,0,0,Math.PI);     /* alça atrás */
+          return g;
+        }
+
+        function buildGrimorio(){
+          let g=new THREE.Group();
+          let cover=M(0x4a2a6e,0.55,0.1), coverD=M(0x351d52,0.6,0.1);
+          box(g,0.92,1.22,0.2,CREAM,0.05,0,0);                       /* páginas */
+          for(let i=0;i<5;i++)box(g,0.94,0.018,0.21,M(0xd9c491,0.9,0),0.05,-0.44+i*0.22,0);
+          box(g,1.0,1.32,0.07,cover,0,0,0.14);                       /* capa da frente */
+          box(g,1.0,1.32,0.07,coverD,0,0,-0.14);
+          cyl(g,0.13,0.13,1.32,coverD,-0.5,0,0);                     /* lombada */
+          [[-0.42,0.58],[0.42,0.58],[-0.42,-0.58],[0.42,-0.58]].forEach(function(q){
+            box(g,0.16,0.16,0.05,GOLD,q[0],q[1],0.19,0,0,Math.PI/4); /* cantoneiras */
+          });
+          torus(g,0.27,0.022,GOLD,0,0.12,0.19);                      /* círculo de runa */
+          torus(g,0.19,0.014,CYAN,0,0.12,0.19);
+          for(let j=0;j<8;j++){
+            let a=j/8*Math.PI*2;
+            box(g,0.035,0.07,0.02,CYAN,Math.cos(a)*0.23,0.12+Math.sin(a)*0.23,0.19,0,0,a+Math.PI/2);
+          }
+          add(g,new THREE.OctahedronGeometry(0.11),VIOLET,0,0.12,0.22);
+          box(g,0.3,0.09,0.05,GOLD,0.28,-0.42,0.19);                 /* fecho */
+          box(g,0.11,0.5,0.02,M(0xb02a3a,0.7,0),0.24,-0.78,0.05);    /* fita marcadora */
+          tube(g,[[0.3,-0.62,0.1],[0.52,-0.9,0.16],[0.42,-1.12,0.1]],0.028,M(0x22242c,0.6,0.2),20); /* cabo USB */
+          box(g,0.13,0.2,0.07,STEEL_D,0.42,-1.2,0.1,0,0,0.15);
+          box(g,0.09,0.1,0.045,STEEL,0.44,-1.33,0.1,0,0,0.15);
+          g.rotation.z=-0.06;
+          return g;
+        }
+
+        function arrow(p,x,z,tilt,h){
+          let a=new THREE.Group(); a.position.set(x,0.55,z); a.rotation.z=tilt; p.add(a);
+          cyl(a,0.02,0.02,h,WOOD,0,h/2-0.3,0);
+          box(a,0.02,0.24,0.17,M(0xd64545,0.7,0),0,h-0.32,0);
+          box(a,0.17,0.24,0.02,M(0xd64545,0.7,0),0,h-0.32,0);
+          return a;
+        }
+        function buildAljava(){
+          let g=new THREE.Group();
+          let orange=M(0xe8730c,0.65,0.02), orangeD=M(0xc25a08,0.7,0.02);
+          let pts=[];                                                /* corpo torneado */
+          [[0.001,-0.85],[0.3,-0.82],[0.36,-0.55],[0.38,0.1],[0.4,0.5],[0.42,0.62]]
+            .forEach(function(q){pts.push(new THREE.Vector2(q[0],q[1]));});
+          add(g,new THREE.LatheGeometry(pts,24),orange,0,0,0);
+          torus(g,0.42,0.05,orangeD,0,0.62,0,Math.PI/2);             /* boca */
+          cyl(g,0.4,0.4,0.06,M(0x2a1a0c,0.9,0),0,0.6,0);
+          torus(g,0.395,0.035,M(0xf5f0e2,0.5,0.1,{emissive:0x555044,emissiveIntensity:0.35}),0,0.18,0,Math.PI/2); /* faixa refletiva */
+          torus(g,0.37,0.04,LEATHER,0,-0.5,0,Math.PI/2);
+          box(g,0.42,0.5,0.14,orangeD,0,-0.15,0.38);                 /* bolso */
+          box(g,0.42,0.12,0.16,LEATHER,0,0.12,0.38);
+          sph(g,0.045,GOLD,0,0.12,0.47);
+          tube(g,[[-0.38,0.5,-0.1],[-0.85,0.1,-0.25],[-0.8,-0.6,-0.2],[-0.34,-0.72,-0.08]],0.045,LEATHER,28); /* alça */
+          arrow(g,-0.16,-0.05,0.12,1.0); arrow(g,0.05,0.12,-0.05,1.18); arrow(g,0.2,-0.12,-0.16,0.92);
+          return g;
+        }
+
+        function buildArmadura(){
+          let g=new THREE.Group();
+          let plate=M(0xc08a42,0.34,0.92), plateD=M(0x8a5f28,0.42,0.9);
+          let torso=cyl(g,0.52,0.4,1.05,plate,0,0.05,0,0,0,0,28);    /* peitoral */
+          torso.scale.z=0.68;
+          sph(g,0.34,plate,-0.22,0.32,0.2,1,1.05,0.55);              /* peitorais */
+          sph(g,0.34,plate,0.22,0.32,0.2,1,1.05,0.55);
+          torus(g,0.3,0.05,plateD,0,0.62,0.05,Math.PI/2.25);         /* gola */
+          box(g,0.07,0.85,0.05,plateD,0,0.02,0.37);                  /* friso central */
+          add(g,new THREE.OctahedronGeometry(0.1),AMBER,0,0.38,0.42);
+          [-1,1].forEach(function(side){                             /* ombreiras em camadas */
+            for(let i=0;i<3;i++){
+              let p=sph(g,0.3-i*0.035,i%2?plateD:plate,side*(0.58+i*0.05),0.52-i*0.17,0,1.05,0.62,1.05);
+              p.rotation.z=side*-0.35;
+            }
+            cyl(g,0.13,0.16,0.55,plateD,side*0.72,-0.18,0,0,0,side*0.22); /* braço */
+          });
+          for(let j=0;j<3;j++){                                      /* saiote de placas */
+            let f=cyl(g,0.44+j*0.045,0.48+j*0.05,0.17,j%2?plate:plateD,0,-0.52-j*0.15,0,0,0,0,36);
+            f.scale.z=0.7;
+          }
+          torus(g,0.43,0.045,LEATHER,0,-0.42,0,Math.PI/2).scale.z=0.72; /* cinto */
+          box(g,0.17,0.13,0.05,GOLD,0,-0.42,0.34);
+          [[-0.36,0.52],[0.36,0.52],[-0.4,-0.1],[0.4,-0.1]].forEach(function(q){
+            sph(g,0.04,GOLD,q[0],q[1],0.3);
+          });
+          return g;
+        }
+
+        function clothGeometry(w,h,folds,flare){
+          let geo=new THREE.PlaneGeometry(w,h,18,18);
+          let pos=geo.attributes.position;
+          for(let i=0;i<pos.count;i++){
+            let x=pos.getX(i),y=pos.getY(i);
+            let v=(h/2-y)/h;                                         /* 0 topo → 1 barra */
+            let nx=x*(0.95+flare*v);
+            let ny=y-Math.abs(x)*0.22*(1-v)*(1-v);
+            let nz=Math.sin(x*folds)*0.1*v+Math.sin(v*5.2)*0.03*v-0.16*v*v;
+            pos.setXYZ(i,nx,ny,nz);
+          }
+          geo.computeVertexNormals();
+          return geo;
+        }
+        function buildCapa(){
+          let g=new THREE.Group();
+          let navy=M(0x1d2f63,0.72,0.02,{side:THREE.DoubleSide});
+          let lining=M(0x33509e,0.75,0.02,{side:THREE.DoubleSide});
+          let cloth=add(g,clothGeometry(1.05,1.95,7.5,0.38),navy,0,-0.28,0);
+          let inner=add(g,clothGeometry(0.95,1.85,7.5,0.38),lining,0,-0.3,-0.055);
+          inner.scale.set(0.96,0.98,1);
+          torus(g,0.32,0.085,navy,0,0.68,0.04,Math.PI/2.15,0,0,Math.PI); /* gola / capuz caído */
+          sph(g,0.3,navy,0,0.72,-0.18,1.2,0.62,0.7);
+          tube(g,[[-0.34,0.66,0.18],[0,0.5,0.3],[0.34,0.66,0.18]],0.022,GOLD,24); /* corrente */
+          sph(g,0.085,GOLD,-0.36,0.66,0.16); sph(g,0.085,GOLD,0.36,0.66,0.16);
+          add(g,new THREE.OctahedronGeometry(0.07),CYAN,0,0.47,0.32);
+          tube(g,[[-0.72,-1.18,-0.14],[-0.35,-1.3,-0.1],[0,-1.24,-0.08],[0.35,-1.3,-0.1],[0.72,-1.18,-0.14]],0.028,GOLD,32); /* barra dourada */
+          return g;
+        }
+
+        function buildJaqueta(){
+          let g=new THREE.Group();
+          let fabric=M(0x37424e,0.8,0.02), fabricD=M(0x232b33,0.85,0.02),
+              accent=M(0xe8730c,0.65,0.02);
+          let torso=cyl(g,0.5,0.44,1.12,fabric,0,0.02,0,0,0,0,28);   /* tronco */
+          torso.scale.z=0.66;
+          let chest=box(g,0.34,0.95,0.06,fabricD,0,0.08,0.31);       /* abertura frontal */
+          chest.rotation.x=0.03;
+          for(let i=0;i<9;i++)box(g,0.045,0.045,0.03,STEEL_D,0,0.46-i*0.105,0.35); /* zíper */
+          box(g,0.5,0.09,0.05,accent,0,0.42,0.3);                    /* faixa tech */
+          sph(g,0.035,CYAN,0.19,0.42,0.34);
+          [-1,1].forEach(function(side){                             /* mangas */
+            tube(g,[[side*0.46,0.48,0],[side*0.68,0.12,0.02],[side*0.72,-0.34,0.05]],0.155,fabric,20);
+            cyl(g,0.16,0.17,0.16,fabricD,side*0.72,-0.42,0.05,0,0,side*0.06); /* punho */
+            box(g,0.26,0.3,0.07,fabricD,side*0.3,-0.32,0.3);         /* bolso */
+            box(g,0.26,0.07,0.08,accent,side*0.3,-0.18,0.3);
+          });
+          let hem=cyl(g,0.47,0.49,0.16,fabricD,0,-0.56,0,0,0,0,36);  /* barra */
+          hem.scale.z=0.67;
+          torus(g,0.33,0.13,fabric,0,0.66,-0.08,Math.PI/2.3,0,0,Math.PI*1.15); /* capuz */
+          sph(g,0.3,fabricD,0,0.68,-0.16,1,0.95,0.8);
+          torus(g,0.27,0.045,accent,0,0.62,0.12,Math.PI/2.2,0,0,Math.PI); /* forro do capuz */
+          tube(g,[[-0.12,0.52,0.33],[-0.14,0.3,0.37],[-0.11,0.16,0.35]],0.018,CREAM,14); /* cordões */
+          tube(g,[[0.12,0.52,0.33],[0.15,0.32,0.37],[0.12,0.18,0.35]],0.018,CREAM,14);
+          sph(g,0.032,STEEL,-0.11,0.14,0.35); sph(g,0.032,STEEL,0.12,0.16,0.35);
+          return g;
+        }
+
+        return {
+          sword: buildEspada(), staff: buildCajado(), bow: buildArco(),
+          shield: buildEscudo(), book: buildGrimorio(), quiver: buildAljava(),
+          armor: buildArmadura(), cape: buildCapa(), jacket: buildJaqueta()
+        };
+      };
+      const models = createShopItems();
+      const gear = {};
+      // O pivô intermediário conserva os encaixes próprios de cada socket.
+      const fit = (id, socket, scale, position, rotation, offset = [0, 0, 0]) => {
+        const mount = new THREE.Group();
+        mount.position.set(...position); mount.rotation.set(...rotation);
+        const model = models[id];
+        model.scale.setScalar(scale);
+        model.position.set(...offset);
+        mount.add(model); socket.add(mount);
+        gear[id] = [mount];
+        return mount;
+      };
+      fit('sword', armR.socket, 0.43, [0, -0.02, 0.01], [0.25, 0, 0], [0, 0.224, 0]);
+      fit('staff', armR.socket, 0.68, [0, -0.05, 0.02], [0.12, 0, 0]);
+      fit('bow', armL.socket, 0.5, [0, -0.01, 0.03], [0, 0, 0]);
+      fit('shield', armL.socket, 0.4, [-0.06, -0.05, 0.1], [0.15, -0.5, 0.1]);
+      fit('book', armL.socket, 0.28, [-0.03, -0.12, 0.1], [-0.5, -0.35, 0.15]);
+      fit('quiver', socketBack, 0.5, [0.1, 0.02, -0.05], [0, Math.PI, 0.42]);
+      const capeMesh = fit('cape', socketBack, 0.42, [0, -0.05, -0.04], [0, Math.PI, 0]);
+      // As peças das mangas e ombreiras acompanham os braços no repouso.
+      const fitClothing = (id, scale) => {
+        const mount = fit(id, socketChest, scale, [0, -0.07, -0.16], [0, 0, 0]);
+        resetPose();
+        hero.updateMatrixWorld(true);
+        const sleeves = [new THREE.Group(), new THREE.Group()];
+        armR.shoulder.add(sleeves[0]); armL.shoulder.add(sleeves[1]);
+        for (const part of [...models[id].children]) {
+          if (!part.isMesh) continue;
+          const center = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3());
+          torso.worldToLocal(center);
+          if (Math.abs(center.x) > 0.19) {
+            const sleeve = sleeves[center.x > 0 ? 0 : 1];
+            sleeve.attach(part);
+          }
+        }
+        gear[id] = [mount, ...sleeves];
+      };
+      fitClothing('armor', 0.4);
+      fitClothing('jacket', 0.4);
+      // A versão inicial mantém o formato da vitrine com acabamento de madeira.
+      const wood = models.sword.clone(true);
+      wood.name = 'item_espada_madeira';
+      const woodMaterial = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8 });
+      wood.traverse(part => { if (part.isMesh) part.material = woodMaterial; });
+      const woodMount = new THREE.Group();
+      woodMount.position.set(0, -0.02, 0.01); woodMount.rotation.x = 0.25;
+      wood.position.y = 0.224; woodMount.add(wood); armR.socket.add(woodMount);
+      gear.wood = [woodMount];
+      for (const parts of Object.values(gear)) for (const part of parts) part.visible = false;
+
+      function resetPose(){
+        hero.position.y=0.031;hero.rotation.y=0;
+        hips.position.y=0.96;hips.rotation.set(0,0,0);
+        torso.rotation.set(0,0,0);headG.rotation.set(0,0,0);
+        armR.shoulder.rotation.set(0,0,0.14);armL.shoulder.rotation.set(0,0,-0.14);
+        armR.elbow.rotation.set(-0.18,0,0);armL.elbow.rotation.set(-0.18,0,0);
+        legR.hip.rotation.set(0,0,0.03);legL.hip.rotation.set(0,0,-0.03);
+        legR.knee.rotation.x=0.04;legL.knee.rotation.x=0.04;
+        legR.foot.rotation.x=-0.04;legL.foot.rotation.x=-0.04;
+      }
+
+      resetPose();
+      return { hero, torso, headG, hips, armR, armL, legR, legL, gear, resetPose, capeMesh };
     };
-    for (const [id, color] of [['wood', 0x986038], ['sword', 0xdbe7f7]]) {
-      const group = piece(id);
-      group.position.set(0.50, 1.05, 0.28); group.rotation.x = 0.4;
-      addBox(group, 0.10, 1.28, 0.14, 0, 0.24, 0, color, true);
-      addBox(group, 0.36, 0.08, 0.16, 0, -0.34, 0, 0xfbbf24, true);
-    }
-    const staff = piece('staff');
-    addCyl(staff, 0.042, 0.048, 1.85, 0.48, 1.06, 0.18, 0x4b2f61, 8, true);
-    const staffGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial({ color: 0x5eeeff }));
-    staffGem.position.set(0.48, 2.04, 0.18); staff.add(staffGem);
-    const bowGroup = piece('bow');
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.045, 8, 18, Math.PI), mat(0xa86b3a));
-    bow.position.set(-0.48, 1.08, 0.22); bow.rotation.y = Math.PI / 2; bowGroup.add(bow);
-    const shield = piece('shield');
-    addBox(shield, 0.56, 0.72, 0.08, -0.50, 1.06, 0.20, 0x2563eb, true);
-    const book = piece('book');
-    addBox(book, 0.34, 0.10, 0.26, -0.52, 1.12, 0.22, 0x7c4327, true);
-    addBox(book, 0.28, 0.08, 0.21, -0.52, 1.17, 0.22, 0xfff8dc);
-    const quiver = piece('quiver');
-    addCyl(quiver, 0.10, 0.08, 0.62, 0.12, 1.18, -0.26, 0x875229, 8, true).rotation.z = -0.3;
-    const armor = piece('armor');
-    addBox(armor, 0.58, 0.72, 0.34, 0, 1.04, 0, 0x839ab5, true);
-    const cape = piece('cape');
-    addBox(cape, 0.66, 1.08, 0.08, 0, 0.86, -0.20, 0x2654c4, true).rotation.x = 0.18;
-    const jacket = piece('jacket');
-    addBox(jacket, 0.58, 0.72, 0.32, 0, 1.04, 0, 0x28965a, true);
+    const playerRig = createPlayerModel();
+    const player = new THREE.Group();
+    player.add(playerRig.hero);
+    const bodyRig = playerRig.torso;
+    const { gear } = playerRig;
     const gltfLoader = new GLTFLoader();
     const refreshPlayerKit = () => {
-      for (const [id, group] of Object.entries(gear)) group.visible = Boolean(inventory.find(i => i.id === id && i.equipped));
+      for (const [id, parts] of Object.entries(gear)) {
+        const visible = Boolean(inventory.find(i => i.id === id && i.equipped));
+        for (const part of parts) part.visible = visible;
+      }
     };
     scene.add(player);
+
 
     // =========================================================================
     // 6. MAPA NOVO (28/12/2026) — cenário refeito do zero em Three.js puro
@@ -4151,6 +4565,7 @@
     let swingTimer = 0;
     let pendingAttack = null;
     let attackStyle = 'sword', guardTimer = 0;
+    let locomotionPhase = 0;
     let jumpVelY = 0;
     let grounded = true;
     const tryJump = () => {
@@ -4686,15 +5101,41 @@
           if (atk.weapon === activeWeapon()) executeAttackHit(atk.isSpecial);
         }
       }
-      const walkSwing = isMoving ? Math.sin(now * 10) * 0.45 : 0;
-      legL.rotation.x = walkSwing; legR.rotation.x = -walkSwing;
-      armL.rotation.x = -walkSwing * 0.7; armR.rotation.x = walkSwing * 0.7;
+      playerRig.resetPose();
+      const { hips, torso, headG, armR, armL, legR, legL, capeMesh } = playerRig;
+      const breath = Math.sin(now * 1.7);
+      hips.position.y += breath * 0.012;
+      headG.rotation.y = Math.sin(now * 0.5) * 0.14;
+      armR.shoulder.rotation.x = breath * 0.05;
+      armL.shoulder.rotation.x = -breath * 0.05;
+      capeMesh.rotation.x = Math.sin(now * 1.9) * 0.045;
+      if (isMoving && grounded) {
+        const running = moveSpeed > (5.8 + computePlayerStats().spd * 0.12) * 1.2;
+        locomotionPhase += simDt * (running ? 9.2 : 6.2);
+        const stride = Math.sin(locomotionPhase), step = Math.cos(locomotionPhase);
+        const strideLength = running ? 0.82 : 0.62;
+        legR.hip.rotation.x = stride * strideLength; legL.hip.rotation.x = -stride * strideLength;
+        legR.knee.rotation.x = Math.max(0, -step) * 0.95 + 0.05;
+        legL.knee.rotation.x = Math.max(0, step) * 0.95 + 0.05;
+        legR.foot.rotation.x = -stride * 0.3; legL.foot.rotation.x = stride * 0.3;
+        armR.shoulder.rotation.x = -stride * 0.4; armL.shoulder.rotation.x = stride * 0.4;
+        armR.elbow.rotation.x = -0.45; armL.elbow.rotation.x = -0.45;
+        hips.position.y = 0.94 + Math.abs(step) * 0.045;
+        hips.rotation.z = stride * 0.05; torso.rotation.y = stride * 0.09;
+        torso.rotation.x = running ? 0.15 : 0.07; headG.rotation.y = 0;
+      } else if (!grounded) {
+        const rise = jumpVelY > 0;
+        legR.hip.rotation.x = rise ? -0.55 : -0.25;
+        legL.hip.rotation.x = rise ? 0.35 : -0.25;
+        legR.knee.rotation.x = 0.9; legL.knee.rotation.x = 0.5;
+        armR.shoulder.rotation.z = 0.55; armL.shoulder.rotation.z = -0.55;
+      }
       if (swingTimer > 0) {
         swingTimer = Math.max(0, swingTimer - simDt);
         const swing = Math.sin(swingTimer / 0.22 * Math.PI);
         bodyRig.rotation.y = attackStyle === 'sword' ? swing * 0.7 : 0;
-        armR.rotation.x -= swing * (attackStyle === 'staff' ? 0.6 : 1.1);
-      } else bodyRig.rotation.y = 0;
+        armR.shoulder.rotation.x -= swing * (attackStyle === 'staff' ? 0.6 : 1.1);
+      }
       if (guardTimer > 0) guardTimer = Math.max(0, guardTimer - simDt);
 
       // Efeitos de corte (expansão e fade suave sem setTimeout)

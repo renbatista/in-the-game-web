@@ -125,3 +125,19 @@ que alteram apenas a reação imediata. Nesta fase a moldura mostra uma inicial
 quando não há retrato. Arquivos em `docs/assets/retratos/`, como
 `mestre-bento-neutro.png` e `ele-surpreso.png`, são carregados automaticamente
 quando disponíveis.
+
+## Modelo procedural e itens da vitrine
+
+O personagem procedural aprovado passa a ser o modelo do jogador. A geometria
+dos nove itens segue a vitrine aprovada, conforme a escolha do Renan. Os suportes
+de exposição foram removidos. A espada inicial reaproveita a forma da vitrine
+com acabamento de madeira.
+
+Os pontos de encaixe são `socket_hand_r`, `socket_hand_l`, `socket_back`,
+`socket_chest` e `socket_head`. O arco fica à esquerda. As peças das mangas
+e ombreiras acompanham os braços. A capa recebe uma oscilação leve durante
+a movimentação. A troca de equipamento atualiza a aparência imediatamente.
+
+O modelo usa articulações procedurais para repouso, caminhada, corrida e salto.
+As animações específicas de ataque por arma continuam pendentes. O gesto
+genérico existente foi mantido, assim como o momento de aplicação do dano.
