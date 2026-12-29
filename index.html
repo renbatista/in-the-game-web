@@ -798,6 +798,10 @@
     .bag-tab { padding: 6px 12px; font-size: 13px; }
     .bag-tab[aria-selected="true"] { background: #fff0c2; border-color: #6c421f; }
     .bag-tab:disabled { opacity: 0.55; cursor: default; }
+    #equipment-grid, #equipment-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    #equipment-grid { margin-bottom: 12px; }
+    #equipment-grid button, #equipment-items button { min-height: 42px; overflow-wrap: anywhere; }
+    #equipment-feedback { min-height: 1.3em; }
     #bag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
     .bag-item { min-width: 0; padding: 7px 3px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .bag-item[aria-pressed="true"] { outline: 2px solid #25b94e; outline-offset: -2px; background: #f6df9e; }
@@ -1042,11 +1046,13 @@
         <aside class="bag-profile">
           <span class="hero-portrait" aria-hidden="true"></span>
           <h3>Aventureiro</h3>
+          <strong> Atributos totais </strong>
           <div id="stats-detail"></div>
         </aside>
         <section>
           <div class="bag-tabs" role="tablist" aria-label="Seções da mochila">
             <button class="bag-tab" data-bag-tab="items" role="tab" aria-selected="true">Itens</button>
+            <button class="bag-tab" data-bag-tab="equipment" role="tab" aria-selected="false">Equipamento</button>
             <button class="bag-tab" data-bag-tab="status" role="tab" aria-selected="false">Status</button>
             <button class="bag-tab" role="tab" aria-selected="false" disabled>Mapa</button>
           </div>
@@ -1057,6 +1063,12 @@
               <p id="item-effect"></p>
               <button class="bag-button" id="item-action"></button>
             </div>
+          </div>
+          <div class="bag-pane" id="bag-equipment" hidden>
+            <div id="equipment-grid" aria-label="Espaços de equipamento"></div>
+            <h3 id="equipment-list-title"></h3>
+            <div id="equipment-items"></div>
+            <p id="equipment-feedback" role="status"></p>
           </div>
           <div class="bag-pane" id="bag-status" hidden>
             <p>Modo de entrada</p>
@@ -1163,16 +1175,16 @@
 
     // Catálogo único. Bônus são aplicados aos atributos derivados ao equipar.
     const ITEM_CATALOG = [
-      { id: 'wood', name: 'Espada de Madeira', slot: 'weapon', weapon: 'sword', price: 60, power: 0 },
-      { id: 'sword', name: 'Espada Tech', slot: 'weapon', weapon: 'sword', price: 180, power: 8 },
-      { id: 'staff', name: 'Cajado Tech', slot: 'weapon', weapon: 'staff', price: 180, power: 8 },
-      { id: 'bow', name: 'Arco Tech', slot: 'weapon', weapon: 'bow', price: 180, power: 7 },
-      { id: 'shield', name: 'Escudo Tech', slot: 'support', price: 120, bonus: { def: 4 }, guard: true },
-      { id: 'book', name: 'Grimório Tech', slot: 'support', price: 120, bonus: { maxMP: 20, specialPower: 0.25 } },
-      { id: 'quiver', name: 'Mochila-aljava', slot: 'support', price: 120, bonus: { attackSpeed: 0.18, crit: 6 } },
-      { id: 'armor', name: 'Armadura Tech', slot: 'outfit', price: 220, bonus: { maxHP: 25, def: 3 } },
-      { id: 'cape', name: 'Capa Tech', slot: 'outfit', price: 220, bonus: { matk: 5, maxMP: 15 } },
-      { id: 'jacket', name: 'Jaqueta Tech', slot: 'outfit', price: 220, bonus: { spd: 3, crit: 2 } }
+      { id: 'wood', name: 'Espada de Madeira', slot: 'arma1', weapon: 'sword', price: 60, power: 0 },
+      { id: 'sword', name: 'Espada Tech', slot: 'arma1', weapon: 'sword', price: 180, power: 8 },
+      { id: 'staff', name: 'Cajado Tech', slot: 'arma1', weapon: 'staff', price: 180, power: 8 },
+      { id: 'bow', name: 'Arco Tech', slot: 'arma1', duasMaos: true, weapon: 'bow', price: 180, power: 7 },
+      { id: 'shield', name: 'Escudo Tech', slot: 'arma2', price: 120, bonus: { def: 4 }, guard: true },
+      { id: 'book', name: 'Grimório Tech', slot: 'bonus', price: 120, bonus: { maxMP: 20, specialPower: 0.25 } },
+      { id: 'quiver', name: 'Mochila-aljava', slot: 'bonus', price: 120, bonus: { attackSpeed: 0.18, crit: 6 } },
+      { id: 'armor', name: 'Armadura Tech', slot: 'peitoral', price: 220, bonus: { maxHP: 25, def: 3 } },
+      { id: 'cape', name: 'Capa Tech', slot: null, price: 220, bonus: { matk: 5, maxMP: 15 } },
+      { id: 'jacket', name: 'Jaqueta Tech', slot: 'peitoral', price: 220, bonus: { spd: 3, crit: 2 } }
     ];
     const createInventory = () => [
       ...ITEM_CATALOG.map(item => ({ ...item, quantity: item.id === 'wood' ? 1 : 0, equipped: item.id === 'wood' })),
@@ -1183,8 +1195,32 @@
       { id: 'key', name: 'Chave', quantity: 1 }
     ];
     let inventory = createInventory();
+    const equipmentSlots = {
+      cabeca: 'Cabeça', ombros: 'Ombros', maos: 'Mãos', peitoral: 'Peitoral',
+      cintura: 'Cintura', pernas: 'Pernas', botas: 'Botas',
+      arma1: 'Arma 1', arma2: 'Arma 2', bonus: 'Bônus'
+    };
+    const emptyEquipment = () => Object.fromEntries(Object.keys(equipmentSlots).map(slot => [slot, null]));
+    let equipment = { ...emptyEquipment(), arma1: 'wood' };
+    const acceptsSlot = (item, slot) => Boolean(item?.slot && Object.hasOwn(equipmentSlots, slot) &&
+      (item.slot === slot || (slot === 'arma2' && item.slot === 'arma1' && !item.duasMaos)));
+    const syncEquipment = () => {
+      for (const item of inventory) {
+        const slot = Object.keys(equipment).find(key => equipment[key] === item.id);
+        item.equipped = Boolean(slot && item.quantity > 0);
+        item.equippedSlot = item.equipped ? slot : null;
+      }
+    };
+    // A loja conserva seus filtros de categoria, independentes dos espaços.
+    const shopCategory = (item) => item.weapon ? 'weapon' :
+      ['shield', 'book', 'quiver'].includes(item.id) ? 'support' : 'outfit';
+
     let selectedItem = 'wood', bagTab = 'items';
-    const equippedItem = (slot, items = inventory) => items.find(i => i.slot === slot && i.equipped && i.quantity > 0);
+    const equippedItem = (slot, items = inventory) => {
+      const target = slot === 'weapon' ? 'arma1' : slot === 'support' ? 'arma2' : slot;
+      return items.find(i => i.equipped && i.quantity > 0 &&
+        (i.equippedSlot || i.slot) === target);
+    };
     const computePlayerStats = (points = state.points, items = inventory) => {
       const weapon = equippedItem('weapon', items);
       const { strength: f, magic: m, dexterity: d, vitality: v, agility: a } = points;
@@ -1195,7 +1231,10 @@
         def: Math.round(2 + v * 1.2), spd: a, crit: Math.round(3 + d * 1.3 + (weapon && weapon.weapon === 'bow' ? 4 : 0)),
         attackSpeed: 1 + d * 0.025, specialPower: 0
       };
-      for (const item of items) if (item.equipped && item.bonus) {
+      const secondary = equippedItem('arma2', items);
+      if (secondary?.weapon === 'sword') stats.atk += secondary.power;
+      if (secondary?.weapon === 'staff') stats.matk += secondary.power;
+      for (const item of items) if (item.equipped && item.quantity > 0 && item.bonus) {
         for (const [key, value] of Object.entries(item.bonus)) stats[key] += value;
       }
       return stats;
@@ -2685,6 +2724,7 @@
         const visible = Boolean(inventory.find(i => i.id === id && i.equipped));
         for (const part of parts) part.visible = visible;
       }
+      officialPlayer?.setWeaponHands();
     };
     scene.add(player);
 
@@ -2813,6 +2853,33 @@
       alignGrip(handR, 'Right', playerRig.staffMount, playerRig.models.staff, point(0, -0.15, 0));
       alignGrip(handR, 'Right', playerRig.bowMount, playerRig.models.bow, point(0, 0, 0));
       alignGrip(handL, 'Left', playerRig.shieldMount, playerRig.models.shield, point(0, 0.05, -0.16));
+      // A segunda arma usa a mão esquerda aprovada. Os encaixes da mão
+      // direita permanecem intactos e são restaurados ao trocar de espaço.
+      const handMounts = [
+        ['sword', playerRig.swordMount, playerRig.models.sword, point(0, -0.52, 0)],
+        ['wood', playerRig.woodMount, playerRig.wood, point(0, -0.52, 0)],
+        ['staff', playerRig.staffMount, playerRig.models.staff, point(0, -0.15, 0)]
+      ].map(([id, mount, item, gripPoint]) => {
+        const rightPos = mount.position.clone(), rightRot = mount.rotation.clone();
+        mount.rotation.set(rightRot.x, -rightRot.y, -rightRot.z);
+        alignGrip(handL, 'Left', mount, item, gripPoint);
+        const leftPos = mount.position.clone(), leftRot = mount.rotation.clone();
+        mount.position.copy(rightPos); mount.rotation.copy(rightRot);
+        mount.userData.basePos.copy(rightPos); mount.userData.baseRot.copy(rightRot);
+        return { id, mount, rightPos, rightRot, leftPos, leftRot };
+      });
+      const setWeaponHands = () => {
+        for (const entry of handMounts) {
+          const left = equipment.arma2 === entry.id;
+          const frame = left ? handL : handR;
+          if (entry.mount.parent === frame) continue;
+          frame.add(entry.mount);
+          entry.mount.position.copy(left ? entry.leftPos : entry.rightPos);
+          entry.mount.rotation.copy(left ? entry.leftRot : entry.rightRot);
+          entry.mount.userData.basePos.copy(entry.mount.position);
+          entry.mount.userData.baseRot.copy(entry.mount.rotation);
+        }
+      };
       playerRig.hero.visible = false;
 
       const mixer = new THREE.AnimationMixer(model);
@@ -2888,8 +2955,8 @@
           }
           overridden = true;
         }
-        const rightGrip = gear.wood[0].visible || gear.sword[0].visible || gear.staff[0].visible || gear.bow[0].visible;
-        const leftGrip = gear.shield[0].visible || gear.bow[0].visible;
+        const rightGrip = Boolean(equipment.arma1);
+        const leftGrip = Boolean(equipment.arma2 || inventory.find(i => i.id === equipment.arma1)?.duasMaos);
         for (const grip of grips) {
           if (!(grip.side === 'Right' ? rightGrip : leftGrip)) continue;
           grip.base.copy(grip.bone.quaternion);
@@ -2897,7 +2964,7 @@
           gripping = true;
         }
       };
-      return { root: modelRoot, update, scale, bones, mixer };
+      return { root: modelRoot, update, scale, bones, mixer, setWeaponHands };
     };
 
 
@@ -4437,7 +4504,7 @@
       syncInventory();
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({
-          version: 2, questVersion: 1, sceneSeen: state.sceneSeen, level: state.level, xp: state.xp, gold: state.gold, points: state.points,
+          version: 2, equipmentVersion: 1, equipment, questVersion: 1, sceneSeen: state.sceneSeen, level: state.level, xp: state.xp, gold: state.gold, points: state.points,
           hp: state.hp, mp: state.mp, hpPotions: state.hpPotions, mpPotions: state.mpPotions,
           inventory: inventory.map(({ id, quantity, equipped }) => ({ id, quantity, equipped: Boolean(equipped) })),
           questStage: state.questStage, questAccepted: state.questAccepted,
@@ -4463,23 +4530,34 @@
         const points = Object.fromEntries(Object.keys(state.points).map(k => [k, Math.max(5, integer(data.points[k], 5, 35))]));
         if (availablePoints(points) >= 0) state.points = points;
         for (const item of inventory) {
+          item.equipped = false;
           const saved = data.inventory.find(i => i.id === item.id);
           if (!saved) continue;
           item.quantity = integer(saved.quantity, item.quantity, 999);
           item.equipped = Boolean(saved.equipped && item.quantity > 0 && item.slot);
         }
-        for (const slot of ['weapon', 'support', 'outfit']) {
-          const entries = inventory.filter(i => i.slot === slot && i.equipped);
-          entries.slice(1).forEach(i => { i.equipped = false; });
+        // Migra saves anteriores sem perder ouro ou itens. A capa fica na mochila
+        // até receber um espaço aprovado.
+        equipment = emptyEquipment();
+        const savedEquipment = data.equipmentVersion === 1 && data.equipment && typeof data.equipment === 'object';
+        for (const slot of Object.keys(equipment)) {
+          const item = savedEquipment
+            ? inventory.find(i => i.id === data.equipment[slot])
+            : inventory.find(i => i.equipped && i.slot === slot);
+          if (item?.quantity > 0 && acceptsSlot(item, slot) && !Object.values(equipment).includes(item.id)) {
+            equipment[slot] = item.id;
+          }
         }
+        if (inventory.find(i => i.id === equipment.arma1)?.duasMaos) equipment.arma2 = null;
+        syncEquipment();
         state.hpPotions = integer(data.hpPotions, 3, 999);
         state.mpPotions = integer(data.mpPotions, 1, 999);
         state.sceneSeen = data.sceneSeen !== false;
         state.questStage = data.questVersion === 1 ? Math.max(1, integer(data.questStage, 1, 4)) :
           (data.questStage >= 4 ? 4 : data.questStage >= 2 ? 3 : data.questStage === 1 ? 2 : 1);
         state.questAccepted = state.questStage < 4;
-        state.questBoughtWeapons = Array.isArray(data.questBoughtWeapons) ? data.questBoughtWeapons.filter(id => ITEM_CATALOG.some(i => i.id === id && i.slot === 'weapon')) : [];
-        if (!data.questVersion) state.questBoughtWeapons = inventory.filter(i => i.slot === 'weapon' && i.id !== 'wood' && i.quantity > 0).map(i => i.id);
+        state.questBoughtWeapons = Array.isArray(data.questBoughtWeapons) ? data.questBoughtWeapons.filter(id => ITEM_CATALOG.some(i => i.id === id && i.weapon)) : [];
+        if (!data.questVersion) state.questBoughtWeapons = inventory.filter(i => i.weapon && i.id !== 'wood' && i.quantity > 0).map(i => i.id);
         state.questGoblinKilled = Boolean(data.questGoblinKilled);
         for (const k of ['slimesKilled', 'goblinsKilled', 'demonsKilled', 'trollKilled']) state[k] = integer(data[k], 0, 999);
         state.hp = integer(data.hp, 1, computePlayerStats().maxHP);
@@ -4798,12 +4876,13 @@
     const inCombat = () => enemies.some(e => e.zone === state.zone && !e.dead &&
       Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= e.stats.aggro);
     const describeItem = (item) => {
-      if (item.slot === 'weapon') return slotNames[item.slot] + ' · ' + ({
+      if (item.weapon) return equipmentSlots[item.slot] + ' · ' + ({
         sword: 'Corte em área · Força', staff: 'Projétil e especial em área · Magia', bow: 'Ataque rápido · Destreza'
       })[item.weapon] + ' · Poder +' + item.power;
-      if (item.slot) return slotNames[item.slot] + ' · ' + Object.entries(item.bonus || {})
+      if (item.slot) return equipmentSlots[item.slot] + ' · ' + Object.entries(item.bonus || {})
         .map(([k,v]) => statNames[k] + ' +' + (k === 'attackSpeed' || k === 'specialPower' ? Math.round(v * 100) + '%' : v))
         .join(' · ') + (item.guard ? ' · Especial defensivo' : '');
+      if (item.id === 'cape') return 'Sem espaço definido para a capa.';
       return item.heal ? 'Restaura ' + Math.round(item.heal * 100) + '% do HP' :
         item.mana ? 'Restaura ' + Math.round(item.mana * 100) + '% do MP' : 'Material';
     };
@@ -4882,6 +4961,7 @@
         grid.appendChild(button);
       }
       renderItemDetail();
+      if (bagTab === 'equipment') renderEquipment();
     };
     const useInventoryItem = (id) => {
       const item = inventory.find(i => i.id === id);
@@ -4896,15 +4976,65 @@
         showToast('+' + heal + ' HP', '#86efac'); updateHud();
       }
     };
-    const setItemEquipped = (item, equipped) => {
-      if (!item?.slot || item.quantity <= 0) return 'Item indisponível.';
+    let lastEquipmentNotice = '';
+    const setItemEquipped = (item, equipped, target = item?.slot) => {
+      lastEquipmentNotice = '';
+      if (!item?.slot || item.quantity <= 0) return 'Item indisponível ou sem espaço definido.';
       if (inCombat()) return 'Não é possível trocar equipamento em combate.';
-      if (equipped) inventory.filter(i => i.slot === item.slot).forEach(i => { i.equipped = i === item; });
-      else item.equipped = false;
+      if (equipped && !acceptsSlot(item, target)) return 'Este item não cabe nesse espaço.';
+      if (equipped && inventory.find(i => i.id === equipment.arma1)?.duasMaos &&
+          (target === 'arma2' || (item.weapon && item.id !== equipment.arma1))) {
+        return 'O arco ocupa as duas mãos. Desequipe o arco primeiro.';
+      }
+      let notice = '';
+      if (equipped) {
+        for (const slot of Object.keys(equipment)) if (equipment[slot] === item.id) equipment[slot] = null;
+        if (item.duasMaos && equipment.arma2) {
+          equipment.arma2 = null;
+          notice = 'Arco equipado. O item da Arma 2 voltou à mochila.';
+        }
+        equipment[target] = item.id;
+      } else {
+        for (const slot of Object.keys(equipment)) if (equipment[slot] === item.id) equipment[slot] = null;
+      }
+      syncEquipment();
       const s = computePlayerStats();
       state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
       refreshPlayerKit(); updateHud();
+      lastEquipmentNotice = notice;
+      if (notice) showToast(notice, '#ffea9c');
       return '';
+    };
+    let selectedEquipmentSlot = 'arma1';
+    const renderEquipment = (message = '') => {
+      const grid = document.getElementById('equipment-grid');
+      const list = document.getElementById('equipment-items');
+      grid.replaceChildren(); list.replaceChildren();
+      for (const [slot, name] of Object.entries(equipmentSlots)) {
+        const item = inventory.find(i => i.id === equipment[slot]);
+        const button = document.createElement('button');
+        button.className = 'bag-item';
+        button.setAttribute('aria-pressed', String(slot === selectedEquipmentSlot));
+        button.textContent = name + ' · ' + (item?.name || 'Vazio');
+        button.onclick = () => { selectedEquipmentSlot = slot; renderEquipment(); };
+        grid.appendChild(button);
+      }
+      document.getElementById('equipment-list-title').textContent = equipmentSlots[selectedEquipmentSlot];
+      const choices = inventory.filter(i => i.quantity > 0 && acceptsSlot(i, selectedEquipmentSlot));
+      if (!choices.length) list.textContent = 'Nenhum item disponível para este espaço.';
+      for (const item of choices) {
+        const button = document.createElement('button');
+        button.className = 'bag-item';
+        const here = equipment[selectedEquipmentSlot] === item.id;
+        button.textContent = item.name + (here ? ' · Desequipar' : item.equipped ? ' · Em outro espaço' : ' · Equipar');
+        button.onclick = () => {
+          const error = setItemEquipped(item, !here, selectedEquipmentSlot);
+          renderBag();
+          renderEquipment(error || lastEquipmentNotice || (here ? 'Item devolvido à mochila.' : 'Item equipado.'));
+        };
+        list.appendChild(button);
+      }
+      document.getElementById('equipment-feedback').textContent = message;
     };
     document.getElementById('item-action').onclick = () => {
       const item = inventory.find(i => i.id === selectedItem);
@@ -4921,12 +5051,12 @@
     const shopFeedback = (message) => { document.getElementById('shop-feedback').textContent = message; };
     const shopIcon = (item, element = document.createElement('span')) => {
       element.className = 'shop-icon';
-      element.dataset.id = item.id; element.dataset.slot = item.slot;
+      element.dataset.id = item.id; element.dataset.slot = shopCategory(item);
       element.setAttribute('aria-hidden', 'true');
       return element;
     };
     const renderShop = () => {
-      const catalog = ITEM_CATALOG.filter(i => i.id !== 'wood' && (shopFilter === 'all' || i.slot === shopFilter));
+      const catalog = ITEM_CATALOG.filter(i => i.id !== 'wood' && (shopFilter === 'all' || shopCategory(i) === shopFilter));
       const item = inventory.find(i => i.id === shopSelection);
       const grid = document.getElementById('shop-grid');
       const restoreFocus = grid.contains(document.activeElement);
@@ -4966,12 +5096,13 @@
       for (const slot of ['weapon', 'support', 'outfit']) {
         const label = document.createElement('span');
         label.className = 'shop-slot';
-        label.textContent = slotNames[slot] + ' · ' + (equippedItem(slot)?.name || 'Vazio');
+        const equipped = inventory.filter(i => i.equipped && shopCategory(i) === slot);
+        label.textContent = slotNames[slot] + ' · ' + (equipped.map(i => i.name).join(', ') || 'Vazio');
         slots.appendChild(label);
       }
       document.getElementById('shop-detail-name').textContent = item.name;
       document.getElementById('shop-detail-effect').textContent = describeItem(item);
-      const current = equippedItem(item.slot);
+      const current = item.slot ? equippedItem(item.slot) : null;
       const hypothetical = inventory.map(i => i.slot === item.slot ?
         { ...i, equipped: i.id === item.id, quantity: i.id === item.id ? 1 : i.quantity } : i);
       const before = computePlayerStats(), after = computePlayerStats(state.points, hypothetical);
@@ -4980,13 +5111,13 @@
       const changes = ['maxHP', 'maxMP', 'atk', 'matk', 'def', 'crit', 'spd', 'attackSpeed', 'specialPower']
         .filter(k => before[k] !== after[k])
         .map(k => statNames[k] + ' ' + format(k, before[k]) + ' → ' + format(k, after[k]));
-      document.getElementById('shop-compare').textContent = 'Slot: ' + slotNames[item.slot] +
+      document.getElementById('shop-compare').textContent = 'Slot: ' + (equipmentSlots[item.slot] || 'Sem espaço definido') +
         ' · Comparação com ' + (current?.name || 'slot vazio') + ' · ' +
         (changes.join(' · ') || 'Sem diferença nos atributos') + ' · Preço: ' + item.price + 'g';
       const buy = document.getElementById('shop-buy'), sell = document.getElementById('shop-sell');
-      buy.textContent = item.equipped ? 'EQUIPADO' : item.quantity ? 'EQUIPAR' :
+      buy.textContent = item.equipped ? 'EQUIPADO' : item.quantity && !item.slot ? 'SEM ESPAÇO' : item.quantity ? 'EQUIPAR' :
         state.gold < item.price ? 'OURO INSUFICIENTE' : 'COMPRAR · ' + item.price + 'g';
-      buy.disabled = Boolean(item.equipped || (!item.quantity && state.gold < item.price));
+      buy.disabled = Boolean(item.equipped || (item.quantity && !item.slot) || (!item.quantity && state.gold < item.price));
       sell.hidden = !item.quantity; sell.disabled = Boolean(item.equipped);
       sell.textContent = 'VENDER · ' + Math.floor(item.price / 2) + 'g';
       sell.title = item.equipped ? 'Desequipe o item antes de vender.' : '';
@@ -5009,7 +5140,7 @@
     document.querySelectorAll('[data-shop-filter]').forEach(button => {
       button.onclick = () => {
         shopFilter = button.dataset.shopFilter;
-        shopSelection = ITEM_CATALOG.find(i => i.id !== 'wood' && (shopFilter === 'all' || i.slot === shopFilter)).id;
+        shopSelection = ITEM_CATALOG.find(i => i.id !== 'wood' && (shopFilter === 'all' || shopCategory(i) === shopFilter)).id;
         shopFeedback(''); renderShop();
       };
     });
@@ -5019,11 +5150,11 @@
       if (item.quantity) {
         const error = setItemEquipped(item, true);
         if (error) { shopFeedback(error); return; }
-        shopFeedback(item.name + ' equipado.');
+        shopFeedback(lastEquipmentNotice || item.name + ' equipado.');
       } else {
         if (state.gold < item.price) { shopFeedback('Ouro insuficiente.'); return; }
         state.gold -= item.price; item.quantity = 1;
-        if (item.slot === 'weapon' && !state.questBoughtWeapons.includes(item.id)) state.questBoughtWeapons.push(item.id);
+        if (item.weapon && !state.questBoughtWeapons.includes(item.id)) state.questBoughtWeapons.push(item.id);
         updateHud(); shopFeedback('Comprou ' + item.name + '.');
       }
       renderShop();
@@ -5048,6 +5179,8 @@
         document.querySelectorAll('[data-bag-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab === button)));
         document.getElementById('bag-items').hidden = bagTab !== 'items';
         document.getElementById('bag-status').hidden = bagTab !== 'status';
+        document.getElementById('bag-equipment').hidden = bagTab !== 'equipment';
+        if (bagTab === 'equipment') renderEquipment();
         if (bagTab === 'status') renderPoints();
         else draftPoints = null;
       };
@@ -5758,7 +5891,7 @@
       const eqWeapon = activeWeapon();
       // Arco agora fica na mão direita; grimório flutua preso ao tronco.
       const hasRightGrip = eqWeapon === 'sword' || eqWeapon === 'staff' || eqWeapon === 'bow';
-      const hasLeftGrip = Boolean(equippedItem('support')?.guard);
+      const hasLeftGrip = Boolean(equipment.arma2 || inventory.find(i => i.id === equipment.arma1)?.duasMaos);
       const hasBook = Boolean(inventory.find(i => i.id === 'book' && i.equipped));
       const hasShield = Boolean(inventory.find(i => i.id === 'shield' && i.equipped));
 
