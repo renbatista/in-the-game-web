@@ -2565,6 +2565,9 @@
       const fit = (id, socket, scale, position, rotation, offset = [0, 0, 0]) => {
         const mount = new THREE.Group();
         mount.position.set(...position); mount.rotation.set(...rotation);
+        // Guarda a pose exata de repouso aprovada para restaurar após mira/ataque.
+        mount.userData.basePos = mount.position.clone();
+        mount.userData.baseRot = mount.rotation.clone();
         const model = models[id];
         model.scale.setScalar(scale);
         model.position.set(...offset);
@@ -2572,12 +2575,18 @@
         gear[id] = [mount];
         return mount;
       };
-      fit('sword', armR.socket, 0.43, [0, -0.02, 0.01], [0.25, 0, 0], [0, 0.224, 0]);
-      fit('staff', armR.socket, 0.68, [0, -0.05, 0.02], [0.12, 0, 0]);
-      fit('bow', armL.socket, 0.5, [0, -0.01, 0.03], [0, 0, 0]);
-      const shieldMount = fit('shield', armL.socket, 0.4, [-0.06, -0.05, 0.1], [0.15, -0.5, 0.1]);
-      const bookMount = fit('book', armL.socket, 0.28, [-0.03, -0.12, 0.1], [-0.5, -0.35, 0.15]);
-      fit('quiver', socketBack, 0.5, [0.14, 0.04, -0.08], [0, Math.PI, 0.46]);
+      // Valores exatos de repouso aprovados pelo Renan (Seção 3 — 29/12/2026)
+      const swordMount = fit('sword', armR.socket, 0.43, [-0.040, 0.040, 0.030], [0.550, -1.937, -0.698], [0, 0.224, 0]);
+      const staffMount = fit('staff', armR.socket, 0.68, [0.030, -0.200, -0.300], [0.471, -1.798, -0.419]);
+      const bowMount = fit('bow', armR.socket, 0.5, [-0.010, 0.350, 0.230], [1.902, 1.588, 2.653]);
+      const shieldMount = fit('shield', armL.socket, 0.4, [-0.030, 0.040, 0.210], [1.501, -1.449, 0.646]);
+      // Grimório aberto flutuando ao lado esquerdo, preso ao tronco (compensa altura do torso na coluna de 3 segmentos)
+      const grimorioFrame = new THREE.Group();
+      grimorioFrame.name = 'grimorio_frame';
+      grimorioFrame.position.y = -0.10;
+      torso.add(grimorioFrame);
+      const bookMount = fit('book', grimorioFrame, 0.28, [-0.560, 0.400, 0.140], [-0.320, 0.280, 0.060]);
+      fit('quiver', socketBack, 0.5, [0.100, 0.020, -0.050], [-0.080, 0.000, 0.420]);
       const capeMesh = fit('cape', socketBack, 0.42, [0, -0.05, -0.04], [0, Math.PI, 0]);
       const capeSegs = models.cape.userData.capeSegs || [];
       // As peças das mangas e ombreiras acompanham os braços no repouso.
@@ -2609,7 +2618,9 @@
       const woodTip=new THREE.Object3D();woodTip.position.set(0,1.48,0);wood.add(woodTip);
       wood.userData.bladeBase=woodBase;wood.userData.bladeTip=woodTip;
       const woodMount = new THREE.Group();
-      woodMount.position.set(0, -0.02, 0.01); woodMount.rotation.x = 0.25;
+      woodMount.position.set(-0.040, 0.040, 0.030); woodMount.rotation.set(0.550, -1.937, -0.698);
+      woodMount.userData.basePos = woodMount.position.clone();
+      woodMount.userData.baseRot = woodMount.rotation.clone();
       wood.position.y = 0.224; woodMount.add(wood); armR.socket.add(woodMount);
       gear.wood = [woodMount];
       for (const parts of Object.values(gear)) for (const part of parts) part.visible = false;
@@ -2634,10 +2645,13 @@
         legR.foot.rotation.set(0,0,0);legL.foot.rotation.set(0,0,0);
         capeMesh.rotation.set(0,Math.PI,0);
         for(const seg of capeSegs) seg.rotation.set(0,0,0);
-        bookMount.position.set(-0.03,-0.12,0.1);
-        bookMount.rotation.set(-0.5,-0.35,0.15);
-        shieldMount.position.set(-0.06,-0.05,0.1);
-        shieldMount.rotation.set(0.15,-0.5,0.1);
+        // Restaura todos os encaixes aos valores exatos de repouso aprovados.
+        for (const parts of Object.values(gear)) {
+          for (const part of parts) {
+            if (part.userData.basePos) part.position.copy(part.userData.basePos);
+            if (part.userData.baseRot) part.rotation.copy(part.userData.baseRot);
+          }
+        }
       }
 
       resetPose();
@@ -2645,7 +2659,8 @@
         hero, hips, waist, torso, chest, neck, headG,
         armR, armL, legR, legL,
         gear, resetPose, capeMesh, capeSegs,
-        models, wood, bookMount, shieldMount
+        models, wood,
+        swordMount, woodMount, staffMount, bowMount, bookMount, shieldMount
       };
     };
     const playerRig = createPlayerModel();
@@ -5516,10 +5531,11 @@
       const smooth = (x) => x * x * (3 - 2 * x);
 
       playerRig.resetPose();
-      const { hips, waist, torso, chest, neck, headG, armR, armL, legR, legL, capeMesh, capeSegs, models, wood, bookMount, shieldMount } = playerRig;
+      const { hips, waist, torso, chest, neck, headG, armR, armL, legR, legL, capeMesh, capeSegs, models, wood, swordMount, woodMount, staffMount, bowMount, bookMount, shieldMount } = playerRig;
       const eqWeapon = activeWeapon();
-      const hasRightGrip = eqWeapon === 'sword' || eqWeapon === 'staff';
-      const hasLeftGrip = eqWeapon === 'bow' || Boolean(equippedItem('support')?.guard);
+      // Arco agora fica na mão direita; grimório flutua preso ao tronco.
+      const hasRightGrip = eqWeapon === 'sword' || eqWeapon === 'staff' || eqWeapon === 'bow';
+      const hasLeftGrip = Boolean(equippedItem('support')?.guard);
       const hasBook = Boolean(inventory.find(i => i.id === 'book' && i.equipped));
       const hasShield = Boolean(inventory.find(i => i.id === 'shield' && i.equipped));
 
@@ -5539,6 +5555,18 @@
       headG.rotation.y = Math.sin(now * 0.5) * 0.12;
       armR.shoulder.rotation.x = breath * 0.04;
       armL.shoulder.rotation.x = -breath * 0.04;
+
+      // Guarda de repouso por arma (afasta o braço direito do tronco, como na referência aprovada)
+      if (eqWeapon === 'sword') {
+        armR.shoulder.rotation.z = 0.34;
+        if (!isMoving && grounded) armR.elbow.rotation.x = -0.55;
+      } else if (eqWeapon === 'staff') {
+        armR.shoulder.rotation.z = 0.30;
+        if (!isMoving && grounded) armR.elbow.rotation.x = -0.30;
+      } else if (eqWeapon === 'bow') {
+        armR.shoulder.rotation.z = 0.50;
+        if (!isMoving && grounded) armR.elbow.rotation.x = -0.35;
+      }
 
       // Locomoção (andar/correr) com contra-balanço, torção nos 3 segmentos da coluna e tornozelos
       if (isMoving && grounded) {
@@ -5602,12 +5630,20 @@
         bowData.updateBowString(0, 0);
         if (bowData.nockedArrow) bowData.nockedArrow.visible = true;
       }
+      // Grimório sempre aberto flutuando ao lado esquerdo do tronco com levitação suave
       const bookData = models.book?.userData;
       if (bookData?.frontCoverPivot) {
-        bookData.frontCoverPivot.rotation.y = 0;
-        bookData.backCoverPivot.rotation.y = 0;
-        bookData.runeMat.emissiveIntensity = 1.3;
-        bookData.gemMat.emissiveIntensity = 1.3;
+        bookData.frontCoverPivot.rotation.y = -0.85;
+        bookData.backCoverPivot.rotation.y = 0.32;
+        bookData.runeMat.emissiveIntensity = 1.35 + Math.sin(now * 2.2) * 0.15;
+        bookData.gemMat.emissiveIntensity = 1.35 + Math.sin(now * 2.2) * 0.15;
+      }
+      if (hasBook) {
+        bookMount.position.y += Math.sin(now * 1.9) * 0.032;
+        bookMount.position.x += Math.sin(now * 1.3) * 0.012;
+        bookMount.rotation.z += Math.sin(now * 1.45) * 0.05;
+        bookMount.rotation.y += Math.sin(now * 0.9) * 0.07;
+        bookMount.rotation.x += Math.sin(now * 1.6 + 1.2) * 0.035;
       }
 
       // Animação de ataque fluida por arma, mantendo impacto alinhado a pendingAttack.timer
@@ -5621,18 +5657,23 @@
           attackAnim = null;
           trailHistory.length = 0;
         } else if (weapon === 'sword' || weapon === 'unarmed') {
+          const bladeMount = isWood ? woodMount : swordMount;
           if (isSpecial && weapon === 'sword') {
             // Especial Espada: giro curto em área (<= 1 volta) com capa acompanhando
             const wind = smooth(seg(t, 0, 0.09));
             const spin = easeOutCubic(seg(t, 0.09, 0.36));
             const rec = smooth(seg(t, 0.36, duration));
-            const spinAngle = -0.55 * wind + (Math.PI * 1.9 + 0.55) * spin * (1 - rec * 0.0);
+            const spinAngle = -0.55 * wind + (Math.PI * 1.9 + 0.55) * spin;
+            const align = (1 - rec) * easeOutCubic(seg(t, 0, 0.09));
+            bladeMount.rotation.x += (0.25 - bladeMount.userData.baseRot.x) * align;
+            bladeMount.rotation.y += (0 - bladeMount.userData.baseRot.y) * align;
+            bladeMount.rotation.z += (0 - bladeMount.userData.baseRot.z) * align;
             hips.rotation.y = spinAngle;
             waist.rotation.y = 0.14 * (1 - rec);
             chest.rotation.y = 0.22 * (1 - rec);
             torso.rotation.x = 0.18 * (1 - rec);
             armR.clavicle.rotation.y = -0.25 * wind + 0.45 * spin * (1 - rec);
-            armR.shoulder.rotation.set(-1.35 * (1 - rec), 0, 0.14 + 1.15 * (1 - rec));
+            armR.shoulder.rotation.set(-1.35 * (1 - rec), 0, 0.34 + 1.05 * (1 - rec));
             armR.elbow.rotation.x = -0.25 - 0.55 * wind * (1 - spin);
             armR.wrist.rotation.z = -0.45 * spin * (1 - rec);
             hips.position.y -= 0.06 * (1 - rec);
@@ -5646,9 +5687,13 @@
             const strike = easeOutCubic(seg(t, 0.095, 0.19));
             const rec = smooth(seg(t, 0.22, duration));
             const blend = 1 - rec;
+            const align = blend * easeOutCubic(seg(t, 0, 0.10));
+            bladeMount.rotation.x += (0.25 - bladeMount.userData.baseRot.x) * align;
+            bladeMount.rotation.y += (0 - bladeMount.userData.baseRot.y) * align;
+            bladeMount.rotation.z += (0 - bladeMount.userData.baseRot.z) * align;
             armR.clavicle.rotation.y = (-0.28 * wind + 0.52 * strike) * blend * amp;
             armR.shoulder.rotation.x = (0.58 * wind - 2.35 * strike) * blend * amp;
-            armR.shoulder.rotation.z = 0.14 + (0.88 * wind - 0.68 * strike) * blend * amp;
+            armR.shoulder.rotation.z = 0.34 + (0.72 * wind - 0.58 * strike) * blend * amp;
             armR.elbow.rotation.x = -0.18 + (-1.12 * wind + 0.98 * strike) * blend * amp;
             armR.wrist.rotation.x = (-0.35 * wind + 0.52 * strike) * blend * amp;
             waist.rotation.y = (-0.18 * wind + 0.32 * strike) * blend * amp;
@@ -5679,9 +5724,17 @@
           const cast = easeOutCubic(seg(t, 0.12, 0.24));
           const rec = smooth(seg(t, 0.30, duration));
           const blend = 1 - rec;
+          // Na conjuração o cajado endireita a partir do repouso exato e retorna a ele.
+          const alignS = blend * easeOutCubic(seg(t, 0, 0.14));
+          staffMount.position.x += (0.02 - staffMount.userData.basePos.x) * alignS;
+          staffMount.position.y += (-0.05 - staffMount.userData.basePos.y) * alignS;
+          staffMount.position.z += (0.04 - staffMount.userData.basePos.z) * alignS;
+          staffMount.rotation.x += ((isSpecial ? 0.12 : 0.35) - staffMount.userData.baseRot.x) * alignS;
+          staffMount.rotation.y += (0 - staffMount.userData.baseRot.y) * alignS;
+          staffMount.rotation.z += (0 - staffMount.userData.baseRot.z) * alignS;
           if (isSpecial) {
             armR.shoulder.rotation.x = (-0.5 - 1.95 * wind + 0.35 * cast) * blend;
-            armR.shoulder.rotation.z = 0.14 + 0.22 * wind * blend;
+            armR.shoulder.rotation.z = 0.30 + 0.18 * wind * blend;
             armR.elbow.rotation.x = -0.22 - 0.38 * wind * blend;
             armR.wrist.rotation.x = -0.35 * wind * blend;
             waist.rotation.x = (-0.1 * wind + 0.08 * cast) * blend;
@@ -5693,6 +5746,7 @@
           } else {
             armR.clavicle.rotation.y = (-0.18 * wind + 0.28 * cast) * blend;
             armR.shoulder.rotation.x = (-0.38 - 1.35 * wind + 0.55 * cast) * blend;
+            armR.shoulder.rotation.z = 0.30 - 0.10 * cast * blend;
             armR.elbow.rotation.x = (-0.28 - 0.45 * wind + 0.52 * cast) * blend;
             armR.wrist.rotation.x = (0.35 * cast) * blend;
             waist.rotation.y = (-0.12 * wind + 0.18 * cast) * blend;
@@ -5705,21 +5759,20 @@
           const charge = Math.sin(clamp01(t / (duration * 0.72)) * Math.PI);
           if (staffData?.crystal) staffData.crystal.material.emissiveIntensity = 1.4 + charge * (isSpecial ? 3.8 : 2.6);
           if (staffData?.energyRing) staffData.energyRing.material.emissiveIntensity = 1.6 + charge * 2.8;
-          // Grimório flutua, abre as capas e brilha ao conjurar
+          // Grimório já está aberto no tronco; sobe e brilha mais ao conjurar
           if (hasBook && bookData?.frontCoverPivot) {
             const bookOpen = easeOutCubic(seg(t, 0, 0.16)) * (1 - smooth(seg(t, duration * 0.72, duration)));
-            bookMount.position.set(-0.03 + bookOpen * 0.34, -0.12 + bookOpen * 0.58 + Math.sin(now * 6) * 0.03 * bookOpen, 0.1 + bookOpen * 0.42);
-            bookMount.rotation.set(-0.5 + bookOpen * 0.32, -0.35 + bookOpen * 0.45, 0.15 - bookOpen * 0.12);
-            bookData.frontCoverPivot.rotation.y = -bookOpen * 1.15;
-            bookData.backCoverPivot.rotation.y = bookOpen * 0.35;
+            bookMount.position.y += bookOpen * (isSpecial ? 0.2 : 0.14);
+            bookMount.rotation.y += bookOpen * (isSpecial ? 0.65 : 0.4);
+            bookData.frontCoverPivot.rotation.y = -0.85 - bookOpen * 0.38;
+            bookData.backCoverPivot.rotation.y = 0.32 + bookOpen * 0.16;
             bookData.runeMat.emissiveIntensity = 1.4 + bookOpen * 3.0;
             bookData.gemMat.emissiveIntensity = 1.4 + bookOpen * 3.2;
           }
         } else if (weapon === 'bow') {
-          // Arco Tech: mão esquerda vertical, direita puxa corda até o rosto com cotovelo alto
+          // Arco Tech na mão direita: direita mira vertical, esquerda puxa a corda com cotovelo alto
           let draw = 0, vibe = 0, arrowVis = true;
           if (isSpecial) {
-            // Rajada rápida de 3 flechas com gesto encurtado (2 extras puramente visuais)
             const cycleDur = 0.12;
             const localT = t % cycleDur;
             if (t < 0.38) {
@@ -5735,38 +5788,53 @@
               if (activeWeapon() === 'bow') spawnVisualArrow();
             }
             const env = 1 - smooth(seg(t, 0.40, duration));
-            armL.shoulder.rotation.set(-1.45 * env, 0, -0.14);
-            armL.elbow.rotation.x = -0.06;
-            armR.shoulder.rotation.set(-1.25 * env, 0, 0.38 * env);
-            armR.elbow.rotation.x = -0.45 - draw * 1.45 * env;
-            waist.rotation.y = 0.22 * env;
-            torso.rotation.y = 0.32 * env;
-            headG.rotation.y = -0.5 * env;
+            const aimB = easeOutCubic(seg(t, 0, 0.08)) * env;
+            bowMount.position.x += (0 - bowMount.userData.basePos.x) * aimB;
+            bowMount.position.y += (-0.01 - bowMount.userData.basePos.y) * aimB;
+            bowMount.position.z += (0.03 - bowMount.userData.basePos.z) * aimB;
+            bowMount.rotation.x += (0 - bowMount.userData.baseRot.x) * aimB;
+            bowMount.rotation.y += (Math.PI * 0.5 - bowMount.userData.baseRot.y) * aimB;
+            bowMount.rotation.z += (0 - bowMount.userData.baseRot.z) * aimB;
+            armR.shoulder.rotation.set(-1.45 * env, 0, 0.50 - 0.34 * env);
+            armR.elbow.rotation.x = -0.06;
+            armL.shoulder.rotation.set(-1.28 * env, -0.32 * env, -0.34 * env);
+            armL.elbow.rotation.x = -0.45 - draw * 1.45 * env;
+            waist.rotation.y = -0.22 * env;
+            torso.rotation.y = -0.32 * env;
+            headG.rotation.y = 0.5 * env;
             if (!isMoving && grounded) {
-              legR.hip.rotation.x = 0.22 * env;
               legL.hip.rotation.x = -0.28 * env;
               legL.knee.rotation.x = 0.04 + 0.32 * env;
+              legR.hip.rotation.x = 0.22 * env;
             }
           } else {
             const aim = easeInOutQuad(seg(t, 0, 0.10));
             const rel = t >= 0.12;
             const rec = smooth(seg(t, 0.22, duration));
             const blend = 1 - rec;
+            const aimB = aim * blend;
             draw = rel ? 0 : aim;
             vibe = rel ? Math.sin((t - 0.12) * 85) * Math.exp(-(t - 0.12) * 14) * 0.11 : 0;
             arrowVis = !rel || t > 0.34;
-            armL.shoulder.rotation.set(-1.48 * blend, 0, -0.14);
-            armL.elbow.rotation.x = -0.05;
-            armR.shoulder.rotation.set(-1.22 * blend, 0, 0.35 * blend);
-            armR.elbow.rotation.x = (-0.42 - draw * 1.52 + (rel ? 0.22 : 0)) * blend;
-            armR.clavicle.rotation.y = -0.16 * draw * blend;
-            waist.rotation.y = 0.2 * blend;
-            torso.rotation.y = 0.32 * blend;
-            headG.rotation.y = -0.52 * blend;
+            // Endireita o arco do repouso aprovado para a mira vertical e volta suavemente
+            bowMount.position.x += (0 - bowMount.userData.basePos.x) * aimB;
+            bowMount.position.y += (-0.01 - bowMount.userData.basePos.y) * aimB;
+            bowMount.position.z += (0.03 - bowMount.userData.basePos.z) * aimB;
+            bowMount.rotation.x += (0 - bowMount.userData.baseRot.x) * aimB;
+            bowMount.rotation.y += (Math.PI * 0.5 - bowMount.userData.baseRot.y) * aimB;
+            bowMount.rotation.z += (0 - bowMount.userData.baseRot.z) * aimB;
+            armR.shoulder.rotation.set(-1.48 * blend, 0, 0.50 - 0.34 * blend);
+            armR.elbow.rotation.x = -0.05;
+            armL.shoulder.rotation.set(-1.24 * blend, -0.35 * draw * blend, -0.32 * blend);
+            armL.elbow.rotation.x = (-0.42 - draw * 1.52 + (rel ? 0.22 : 0)) * blend;
+            armL.clavicle.rotation.y = 0.16 * draw * blend;
+            waist.rotation.y = -0.2 * blend;
+            torso.rotation.y = -0.32 * blend;
+            headG.rotation.y = 0.52 * blend;
             if (!isMoving && grounded) {
-              legR.hip.rotation.x = 0.25 * blend;
               legL.hip.rotation.x = -0.3 * blend;
               legL.knee.rotation.x = 0.04 + 0.35 * blend;
+              legR.hip.rotation.x = 0.25 * blend;
             }
           }
           if (bowData?.updateBowString) {
