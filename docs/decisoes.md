@@ -220,3 +220,28 @@ são espada e madeira (0,0099, -0,0345, -0,0083), cajado
 (-0,0727, -0,0635, -0,0256). O grimório foi movido para o lado esquerdo
 anatômico, com posição local (0,560, 0,400, 0,140) e inversão dos ângulos
 locais Y e Z. Os dedos flexionam sobre os cabos quando equipados.
+
+## Orçamento de vegetação e qualidade
+
+O visual do vento em camadas foi aprovado pelo Renan em 29/12/2026 no
+espaço externo de teste do Jorge. A grama antiga foi substituída por cinco
+anéis instanciados em torno do jogador. As células são recicladas quando
+ele cruza seus limites. O vento roda no vertex shader em espaço do mundo,
+com raiz fixa, onda lenta e ondulação fina por posição.
+
+| Modo | Teto de pixels | Razão máxima | Perto | Perto-médio | Médio | Longe | Fundo | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Leve | 2.100.000 | 1,5 | 1.800 | 1.600 | 1.400 | 1.100 | 900 | 6.800 |
+| Equilibrado | 2.100.000 | 1,65 | 3.600 | 3.200 | 3.000 | 2.600 | 2.200 | 14.600 |
+| Nítido | 2.100.000 | 1,75 | 5.200 | 4.800 | 4.600 | 4.200 | 3.650 | 22.450 |
+
+O teto de pixels é conservador nos três modos. A qualidade muda apenas por
+escolha explícita. A grama não projeta sombras em tempo real. As marcas de
+perigo permanecem livres de grama durante a sinalização.
+
+O Renan mede no Galaxy A15 com `?perf=1`. O painel mostra canvas, modo,
+contagens e FPS. O botão Medir 60 s registra FPS médio, pior intervalo entre
+quadros e p95. Copiar resultado permite compartilhar os números. A medição
+no A15 ainda está pendente e será feita pelo Renan. Se a média ficar abaixo
+de 30 FPS, o próximo ajuste reduz primeiro as instâncias distantes e depois
+o teto de pixels, com nova medição a cada passo.
