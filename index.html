@@ -830,6 +830,32 @@
     #ov-shop { z-index: 42; }
     #shop-select { width: 100%; padding: 8px; }
     #shop-feedback { min-height: 1.3em; color: #fde68a; }
+    #arrival-veil { position: fixed; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; }
+    #arrival-veil[hidden], #arrival-skip[hidden], #story-dialog[hidden] { display: none; }
+    body.arrival #hud, body.arrival #touch-controls, body.arrival #pc-hints,
+    body.arrival #world-labels, body.arrival #perf-readout { visibility: hidden; }
+    .eyelid { position: absolute; left: 0; width: 100%; height: 51%; background: white; }
+    .eyelid.top { top: 0; border-radius: 0 0 50% 50% / 0 0 12% 12%; }
+    .eyelid.bottom { bottom: 0; border-radius: 50% 50% 0 0 / 12% 12% 0 0; }
+    #arrival-skip { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 65; }
+    #story-dialog { position: fixed; z-index: 60; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%); width: min(900px, 96vw); color: var(--ink); }
+    .story-paper { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px;
+      padding: 15px; border: 3px solid var(--burn); border-radius: 14px; cursor: pointer; }
+    .story-portrait { position: relative; display: grid; place-items: center; height: 86px;
+      background: #b77c41; border: 2px solid var(--wood); border-radius: 8px; font-size: 38px; overflow: hidden; }
+    .story-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #story-name { display: block; text-align: center; font-size: 12px; margin-top: 5px; font-weight: 900; }
+    #story-text { margin: 3px 0; min-height: 3em; font-size: clamp(14px, 2.2vw, 20px); line-height: 1.4; }
+    #story-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+    #story-next { font-size: 12px; text-align: right; }
+    #ov-npc .card { background: var(--paper); color: var(--ink); border-color: var(--burn); }
+    @media (max-width: 600px), (max-height: 480px) {
+      .story-paper { grid-template-columns: 65px minmax(0, 1fr); gap: 8px; padding: 8px; }
+      .story-portrait { height: 56px; font-size: 25px; }
+      #story-text { font-size: 14px; min-height: 2em; }
+      #story-choices button { font-size: 12px; padding: 5px; }
+    }
     #btn-character { display: none; pointer-events: auto; }
     .input-touch #btn-character { display: inline-block; }
     @media (max-width: 600px) {
@@ -905,6 +931,17 @@
     <div class="touch-hint">Arraste a tela para girar a câmera</div>
   </div>
   <div id="pc-hints">WASD mover · Mouse câmera · Clique esquerdo atacar · Clique direito especial · Espaço pular · Shift correr · E falar · Tab personagem</div>
+
+  <div id="arrival-veil" hidden aria-hidden="true"><div class="eyelid top"></div><div class="eyelid bottom"></div></div>
+  <button class="btn gold" id="arrival-skip" hidden>Pular</button>
+  <section id="story-dialog" role="dialog" aria-modal="true" aria-label="Diálogo" hidden>
+    <div class="story-paper parchment">
+      <div><div class="story-portrait"><span id="story-initial"></span><img id="story-image" alt="" hidden></div>
+        <span id="story-name"></span></div>
+      <div><p id="story-text" aria-live="polite"></p><div id="story-choices"></div>
+        <div id="story-next">E / toque para continuar ▸</div></div>
+    </div>
+  </section>
 
   <!-- Modal NPC -->
   <div class="overlay" id="ov-npc">
@@ -1008,6 +1045,9 @@
       hpPotions: 2,
       mpPotions: 1,
 
+      sceneSeen: false,
+      questBoughtWeapons: [],
+      questGoblinKilled: false,
       questStage: 0,
       questAccepted: false,
       slimesKilled: 0,
@@ -1099,27 +1139,24 @@
       }
     };
 
-    const getQuestText = () => {
-      if (state.questStage === 0) return 'Fale com o Mestre da Vila (Missão 1).';
-      if (state.questStage === 4) return 'Todas as missões concluídas! Parabéns!';
-      if (!state.questAccepted) return `Volte ao Mestre da Vila (Missão ${state.questStage}).`;
-      if (state.questStage === 1) {
-        return state.slimesKilled >= 3 ? 'Missão 1 pronta! Entregue ao Mestre.' : `Slimes: ${state.slimesKilled}/3 no Vale`;
-      }
-      if (state.questStage === 2) {
-        return (state.goblinsKilled >= 2 && state.demonsKilled >= 2)
-          ? 'Missão 2 pronta! Entregue ao Mestre.'
-          : `Goblins ${state.goblinsKilled}/2 · Demônios ${state.demonsKilled}/2`;
-      }
-      return state.trollKilled >= 1 ? 'Troll derrotado! Volte ao Mestre.' : 'Derrote o Troll (Nv 10) no covil!';
-    };
-
+    const QUESTS = [
+      { title: 'Uma arma de verdade', objective: 'Compre e equipe uma arma na loja da praça.' },
+      { title: 'A trilha além da ponte', objective: 'Derrote 3 Slimes na trilha.' },
+      { title: 'Algo errado na floresta', objective: 'Derrote o Goblin marcado nos ramos da trilha.' }
+    ];
     const canTurnInQuest = () => {
-      if (!state.questAccepted) return false;
-      if (state.questStage === 1) return state.slimesKilled >= 3;
-      if (state.questStage === 2) return state.goblinsKilled >= 2 && state.demonsKilled >= 2;
-      if (state.questStage === 3) return state.trollKilled >= 1;
+      if (state.questStage === 1) return state.questBoughtWeapons.includes(equippedItem('weapon')?.id);
+      if (state.questStage === 2) return state.slimesKilled >= 3;
+      if (state.questStage === 3) return state.questGoblinKilled;
       return false;
+    };
+    const getQuestText = () => {
+      if (state.questStage >= 4) return 'Por enquanto é isso. A vila agradece!';
+      const quest = QUESTS[Math.max(0, state.questStage - 1)];
+      if (canTurnInQuest()) return quest.title + ' · Entregue ao Mestre Bento.';
+      if (state.questStage === 2) return quest.title + ' · Slimes ' + state.slimesKilled + '/3';
+      if (state.questStage === 3) return quest.title + ' · Goblin marcado 0/1';
+      return quest.title + ' · ' + quest.objective;
     };
 
     // =========================================================================
@@ -1556,9 +1593,9 @@
 
     // Configuracao visual de cada NPC humano sobre o mesmo corpo mannequin-base.glb
     const NPC_STYLES = {
-      'Mestre da Vila': {
-        skin: 0xd9a77e, heightScale: 1.03, tunic: 0x2959c8, belt: 0xfacc15, hat: 0xfacc15, hatType: 'crown',
-        shoulders: 0xf59e0b, patrol: null
+      'Mestre Bento': {
+        skin: 0xd9a77e, heightScale: 1.03, tunic: 0x86552f, belt: 0x573820, hat: 0x795331, hatType: 'bento',
+        bento: true, patrol: null
       },
       'Mercadora': {
         skin: 0xb97c52, heightScale: 0.97, vest: 0x0f9d6b, skirt: 0x166534, hat: 0xfde047, hatType: 'band',
@@ -1710,7 +1747,19 @@
         pieces.push('apron');
       }
       if (head && style.hat) {
-        if (style.hatType === 'crown') {
+        if (style.hatType === 'bento') {
+          const brim = makeToonPiece(new THREE.CylinderGeometry(0.24 * hs, 0.24 * hs, 0.035 * hs, 14), style.hat);
+          const crown = makeToonPiece(new THREE.CylinderGeometry(0.12 * hs, 0.15 * hs, 0.15 * hs, 10), style.hat);
+          const beard = makeToonPiece(new THREE.SphereGeometry(0.13 * hs, 10, 8), 0xb8b9bc);
+          beard.scale.set(0.85, 1.55, 0.55);
+          attachGarmentToBone(root, head, [0, 1.73 * hs, 0], brim, finalScale);
+          attachGarmentToBone(root, head, [0, 1.81 * hs, 0], crown, finalScale);
+          attachGarmentToBone(root, head, [0, 1.48 * hs, 0.12 * hs], beard, finalScale);
+          if (spine) {
+            const staff = makeToonPiece(new THREE.CylinderGeometry(0.025 * hs, 0.035 * hs, 1.85 * hs, 8), 0x714728);
+            attachGarmentToBone(root, spine, [0.38 * hs, 0.95 * hs, 0.10 * hs], staff, finalScale);
+          }
+        } else if (style.hatType === 'crown') {
           const hat = makeToonPiece(new THREE.CylinderGeometry(0.145 * hs, 0.12 * hs, 0.11 * hs, 6), style.hat);
           attachGarmentToBone(root, head, [0, 1.77 * hs, -0.01 * hs], hat, finalScale);
         } else if (style.hatType === 'chef') {
@@ -2892,7 +2941,7 @@
 
     // NPCs reposicionados no mapa novo (praça, mercado e portal)
     villageNpcs.push(
-      addNpcVisual(villageGroup, 'Mestre da Vila', 'quest', 0, -4.6, 0x2f68e0, 0xdbeafe, 0xfacc15, '#60a5fa'),
+      addNpcVisual(villageGroup, 'Mestre Bento', 'quest', 0, -4.6, 0x86552f, 0xb8b9bc, 0x795331, '#d9a77e'),
       addNpcVisual(villageGroup, 'Mercadora', 'shop', 8.2, -6.5, 0x10b981, 0x7c3f26, 0xfde047, '#34d399'),
       addNpcVisual(villageGroup, 'Estalajadeiro', 'inn', -15.5, -1, 0xe14d7c, 0x45281c, 0xfecdd3, '#fb7185'),
       addNpcVisual(villageGroup, 'Padeiro', 'villager', 0, 8.6, 0xf59e0b, 0x6b3e26, 0xffffff, '#fbbf24', [
@@ -3099,6 +3148,8 @@
     createEnemy('demon', 'boss', 11, -12);
     createEnemy('demon', 'boss', 7, -2.5);
     createEnemy('troll', 'boss', 0, 29);
+    const markedGoblin = enemies.find(e => e.kind === 'goblin' && e.zone === 'overworld' && e.homeX < -20 && e.homeZ > -100);
+    if (markedGoblin) markedGoblin.questTarget = true;
 
     // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
     const ENEMY_GLB_CONFIG = {
@@ -3471,17 +3522,14 @@
       updateHud();
     };
 
-    const registerKill = (kind) => {
-      if (state.questAccepted && state.questStage === 1 && kind === 'slime') {
+    const registerKill = (enemy) => {
+      if (state.questStage === 2 && enemy.kind === 'slime') {
         state.slimesKilled = Math.min(3, state.slimesKilled + 1);
-        if (state.slimesKilled >= 3) showToast('Missão 1 pronta! Volte à Vila.', '#86efac');
-      } else if (state.questAccepted && state.questStage === 2) {
-        if (kind === 'goblin') state.goblinsKilled = Math.min(2, state.goblinsKilled + 1);
-        if (kind === 'demon') state.demonsKilled = Math.min(2, state.demonsKilled + 1);
-        if (state.goblinsKilled >= 2 && state.demonsKilled >= 2) showToast('Missão 2 pronta! Volte à Vila.', '#86efac');
-      } else if (state.questAccepted && state.questStage === 3 && kind === 'troll') {
-        state.trollKilled = 1;
-        showToast('TROLL DERROTADO! Volte à Vila!', '#fde047');
+        if (canTurnInQuest()) showToast('Missão pronta! Volte ao Mestre Bento.', '#86efac');
+      }
+      if (state.questStage === 3 && enemy.questTarget) {
+        state.questGoblinKilled = true;
+        showToast('Goblin marcado derrotado! Volte ao Mestre Bento.', '#86efac');
       }
       updateHud();
     };
@@ -3515,10 +3563,11 @@
       syncInventory();
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({
-          version: 2, level: state.level, xp: state.xp, gold: state.gold, points: state.points,
+          version: 2, questVersion: 1, sceneSeen: state.sceneSeen, level: state.level, xp: state.xp, gold: state.gold, points: state.points,
           hp: state.hp, mp: state.mp, hpPotions: state.hpPotions, mpPotions: state.mpPotions,
           inventory: inventory.map(({ id, quantity, equipped }) => ({ id, quantity, equipped: Boolean(equipped) })),
           questStage: state.questStage, questAccepted: state.questAccepted,
+          questBoughtWeapons: state.questBoughtWeapons, questGoblinKilled: state.questGoblinKilled,
           slimesKilled: state.slimesKilled, goblinsKilled: state.goblinsKilled,
           demonsKilled: state.demonsKilled, trollKilled: state.trollKilled
         }));
@@ -3528,6 +3577,7 @@
       try {
         const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('inthegame-save');
         if (!raw) return '';
+        state.sceneSeen = true;
         const data = JSON.parse(raw);
         if (data.version !== 2 || data.playerClass || !data.points || !Array.isArray(data.inventory)) {
           return 'Save antigo reiniciado para o sistema sem classes.';
@@ -3550,8 +3600,13 @@
         }
         state.hpPotions = integer(data.hpPotions, 3, 999);
         state.mpPotions = integer(data.mpPotions, 1, 999);
-        state.questStage = integer(data.questStage, 0, 4);
-        state.questAccepted = Boolean(data.questAccepted);
+        state.sceneSeen = data.sceneSeen !== false;
+        state.questStage = data.questVersion === 1 ? Math.max(1, integer(data.questStage, 1, 4)) :
+          (data.questStage >= 4 ? 4 : data.questStage >= 2 ? 3 : data.questStage === 1 ? 2 : 1);
+        state.questAccepted = state.questStage < 4;
+        state.questBoughtWeapons = Array.isArray(data.questBoughtWeapons) ? data.questBoughtWeapons.filter(id => ITEM_CATALOG.some(i => i.id === id && i.slot === 'weapon')) : [];
+        if (!data.questVersion) state.questBoughtWeapons = inventory.filter(i => i.slot === 'weapon' && i.id !== 'wood' && i.quantity > 0).map(i => i.id);
+        state.questGoblinKilled = Boolean(data.questGoblinKilled);
         for (const k of ['slimesKilled', 'goblinsKilled', 'demonsKilled', 'trollKilled']) state[k] = integer(data[k], 0, 999);
         state.hp = integer(data.hp, 1, computePlayerStats().maxHP);
         state.mp = integer(data.mp, 0, computePlayerStats().maxMP);
@@ -3562,15 +3617,20 @@
       const s = computePlayerStats();
       state.hp = s.maxHP; state.mp = s.maxMP;
       const notice = loadProgress();
+      const firstArrival = !state.sceneSeen;
+      state.sceneSeen = true;
+      if (state.questStage === 0) { state.questStage = 1; state.questAccepted = true; }
       saveReady = true;
-      document.getElementById('hud').style.display = 'block';
       document.body.classList.add('playing');
-      state.mode = 'playing';
-      showPcHints();
+      state.mode = firstArrival ? 'arrival' : 'playing';
       camera.fov = 58; camera.updateProjectionMatrix();
       refreshPlayerKit();
-      setZone('village', 0, -11, 0);
-      showToast(notice || 'Bem-vindo, aventureiro!', '#ffea9c');
+      if (firstArrival) beginArrival();
+      else {
+        document.getElementById('hud').style.display = 'block';
+        setZone('village', 0, -11, 0); showPcHints();
+        showToast(notice || 'Bem-vindo, aventureiro!', '#ffea9c');
+      }
     };
 
     // A cena é ativada ao iniciar a jornada.
@@ -3603,37 +3663,7 @@
       };
 
       if (npc.role === 'quest') {
-        if (state.questStage === 0) {
-          body.textContent = 'Aventureiro! O Vale do Córrego fora da vila está cheio de monstros. Missão 1: Derrote 3 Slimes (Recompensa: 60 XP e 40g).';
-          addAct('Aceitar Missão 1', 'gold', () => { state.questStage = 1; state.questAccepted = true; showToast('Missão 1 aceita: 3 Slimes!'); closeNpcDialog(); updateHud(); });
-        } else if (canTurnInQuest()) {
-          body.textContent = `Parabéns! Você concluiu a Missão ${state.questStage}. Entregue para receber sua recompensa!`;
-          addAct('Entregar Missão', 'gold', () => {
-            if (state.questStage === 1) { addXpAndGold(60, 40); state.questStage = 2; state.questAccepted = false; }
-            else if (state.questStage === 2) { addXpAndGold(110, 75); state.questStage = 3; state.questAccepted = false; }
-            else if (state.questStage === 3) { addXpAndGold(200, 150); state.questStage = 4; state.questAccepted = false; showToast('VOCÊ SALVOU A VILA!', '#fde047'); }
-            openNpcDialog(npc);
-          });
-        } else if (!state.questAccepted && state.questStage === 2) {
-          body.textContent = 'Excelente! Missão 2: Derrote 2 Goblins e 2 Demônios Voadores no Vale (Recompensa: 110 XP e 75g).';
-          addAct('Aceitar Missão 2', 'gold', () => { state.questAccepted = true; showToast('Missão 2 aceita!'); closeNpcDialog(); updateHud(); });
-        } else if (!state.questAccepted && state.questStage === 3) {
-          body.textContent = 'Hora final! Missão 3: Entre na caverna ao fundo do Vale e derrote o Troll Nível 10! (Recompensa: 200 XP e 150g).';
-          addAct('Aceitar Missão 3', 'danger', () => { state.questAccepted = true; showToast('Missão 3 aceita: Chefe Troll!'); closeNpcDialog(); updateHud(); });
-        } else if (state.questStage >= 4) {
-          body.textContent = 'Você derrotou o Troll e salvou nossa vila! Obrigado, herói.';
-        } else {
-          body.textContent = `Missão em andamento: ${getQuestText()}`;
-        }
-        addAct('Redistribuir pontos (50g)', 'gold', () => {
-          if (state.gold < 50) return showToast('Ouro insuficiente!', '#f87171');
-          if (inCombat()) return showToast('Espere sair de combate.', '#f87171');
-          state.gold -= 50;
-          Object.keys(state.points).forEach(k => { state.points[k] = 5; });
-          const s = computePlayerStats();
-          state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
-          updateHud(); showToast('Pontos devolvidos. Abra Status para redistribuir.', '#86efac'); closeNpcDialog();
-        });
+        showBentoMenu();
       } else if (npc.role === 'shop') {
         body.textContent = `Loja de Poções · Seu Ouro: ${state.gold}g. Poções de Vida (+45% HP) e Mana (+55% MP).`;
         addAct('Abrir loja de equipamentos', 'gold', openShop);
@@ -3662,6 +3692,230 @@
 
     const closeNpcDialog = () => { ovNpc.classList.remove('visible'); state.activeNpc = null; state.modalOpen = false; };
     document.getElementById('btn-close-npc').onclick = closeNpcDialog;
+
+    // Falas e escolhas da cena usam o mesmo formato das conversas posteriores.
+    const fala = (personagem, expressao, texto) => ({ personagem, expressao, texto });
+    const arrivalLines = [
+      fala('bento', 'neutro', 'Calma. Respira. Você caiu do céu, mas caiu no lugar certo.'),
+      fala('ele', 'surpreso', '...Onde é que eu tô?'),
+      fala('bento', 'sorrindo', 'Na Vila da Padaria. E antes que pergunte: sim, é o jogo. Você entrou nele. Acontece — só não acontecia fazia muito tempo.'),
+      { escolhas: [
+        { texto: 'Eu só apertei pra começar...', expressao: 'sorrindo', reacao: 'Todo mundo fala isso. Ninguém lê o anúncio até o fim. "O mais real dos RPGs", lembra?' },
+        { texto: 'Isso é incrível!', expressao: 'sorrindo', reacao: 'Hah! O último visitante chorou por três dias. Gostei de você.' },
+        { texto: 'Como eu volto pra casa?', expressao: 'serio', reacao: 'Direto ao ponto. Gosto disso. Então vou ser direto também.' }
+      ] },
+      fala('bento', 'serio', 'Escuta bem, porque isso é o mais importante: quem entra nesse jogo só volta pra vida real quando zera ele. Não tem atalho, não tem portal de saída, não tem acordar. Foi assim com todos que vieram antes de você — e vai ser assim com você.'),
+      fala('ele', 'preocupado', 'Zerar... como? Derrotando o quê?'),
+      fala('bento', 'neutro', 'Isso ninguém sabe ao certo. O portal que traz vocês silenciou faz um tempo, e desde então os monstros da trilha além da ponte estão mais fortes — e mais perto. Seja lá o que esteja no fim desse caminho, é por ele que você volta pra casa. E a vila precisa de alguém que lute pra chegar lá. Pelo visto, o jogo escolheu você.'),
+      fala('ele', 'neutro', 'Eu nunca lutei com nada na vida.'),
+      fala('bento', 'neutro', 'Ninguém aqui começou sabendo. É pra isso que servem os itens e os pontos: você monta seu jeito de lutar. Espada, cajado, arco — não existe classe certa, existe a sua build. E se errar, eu redistribuo seus pontos. Por uma taxinha, claro.'),
+      fala('bento', 'sorrindo', 'Toma: 200 de ouro. Passa na loja da praça e compra uma arma de verdade — essa de madeira é só pra não chegar de mãos abanando. Depois a gente conversa sobre a trilha.'),
+      fala('ele', 'preocupado', 'E se eu quiser só... dormir e acordar em casa?'),
+      fala('bento', 'neutro', 'Dormir aqui não te leva pra casa — só te faz acordar aqui de novo, mais forte. O que você viveu no dia vira força quando acorda, é assim que esse mundo funciona. Pra voltar, é zerando. Um passo de cada vez, começando pela loja.')
+    ];
+    const portraitNames = { bento: 'Mestre Bento', ele: 'Ele' };
+    const failedPortraits = new Set();
+    const storyBox = document.getElementById('story-dialog');
+    const storyImage = document.getElementById('story-image');
+    const storyText = document.getElementById('story-text');
+    const storyChoices = document.getElementById('story-choices');
+    let storySession = null, arrival = null;
+    const showStoryLine = () => {
+      const session = storySession, line = session.lines[session.index];
+      session.chars = 0; session.fraction = 0; session.choicesShown = false;
+      storyChoices.replaceChildren();
+      if (line.escolhas) {
+        session.choice = true;
+        document.getElementById('story-next').textContent = 'Escolha uma resposta';
+        for (const choice of line.escolhas) {
+          const button = document.createElement('button');
+          button.className = 'bag-button'; button.textContent = choice.texto;
+          button.onclick = (event) => {
+            event.stopPropagation();
+            session.lines.splice(session.index + 1, 0, fala('bento', choice.expressao, choice.reacao));
+            session.index++; session.choice = false; showStoryLine();
+          };
+          storyChoices.appendChild(button);
+        }
+        document.getElementById('story-name').textContent = 'Sua resposta';
+        document.getElementById('story-initial').textContent = 'E';
+        storyImage.onload = null; storyImage.onerror = null; storyImage.hidden = true;
+        storyText.textContent = 'O que responder?';
+        return;
+      }
+      session.choice = false;
+      document.getElementById('story-name').textContent = portraitNames[line.personagem] || 'Mestre Bento';
+      document.getElementById('story-initial').textContent = line.personagem === 'bento' ? 'B' : 'E';
+      document.getElementById('story-next').textContent = 'E / toque para continuar ▸';
+      storyText.textContent = '';
+      const path = './docs/assets/retratos/' + (line.personagem === 'bento' ? 'mestre-bento' : 'ele') + '-' + line.expressao + '.png';
+      storyImage.hidden = true;
+      if (!failedPortraits.has(path)) {
+        storyImage.onload = () => { storyImage.hidden = false; };
+        storyImage.onerror = () => { failedPortraits.add(path); storyImage.hidden = true; };
+        storyImage.src = path;
+      }
+    };
+    const startStory = (lines, done) => {
+      storySession = { lines: [...lines], index: 0, done, chars: 0, fraction: 0 };
+      storyBox.hidden = false; showStoryLine();
+    };
+    const advanceStory = () => {
+      if (!storySession || storySession.choice) return;
+      const session = storySession, line = session.lines[session.index];
+      if (session.chars < line.texto.length) {
+        session.chars = line.texto.length; storyText.textContent = line.texto; return;
+      }
+      if (++session.index < session.lines.length) showStoryLine();
+      else {
+        storySession = null; storyBox.hidden = true;
+        session.done();
+      }
+    };
+    const updateStory = (dt) => {
+      if (!storySession || storySession.choice) return;
+      const session = storySession, line = session.lines[session.index];
+      session.fraction += dt * 65;
+      const count = Math.min(line.texto.length, Math.floor(session.fraction));
+      if (count > session.chars) { session.chars = count; storyText.textContent = line.texto.slice(0, count); }
+    };
+    storyBox.addEventListener('click', (event) => { if (!event.target.closest('button')) advanceStory(); });
+
+    const beginArrival = () => {
+      state.questStage = 1; state.questAccepted = true;
+      document.getElementById('hud').style.display = 'none';
+      document.body.classList.add('arrival');
+      document.getElementById('arrival-veil').hidden = false;
+      document.getElementById('arrival-skip').hidden = false;
+      setZone('village', 0, -2.8, Math.PI);
+      const bento = villageNpcs.find(n => n.role === 'quest');
+      arrival = { elapsed: 0, bento, startedDialogue: false };
+      bento.x = -7; bento.z = -5; bento.group.position.set(bento.x, 0, bento.z);
+      camera.position.set(8, 5, -11); camera.lookAt(0, 1.2, -2.8);
+    };
+    const finishArrival = () => {
+      if (!arrival) return;
+      const bento = arrival.bento;
+      bento.x = bento.homeX; bento.z = bento.homeZ;
+      bento.group.position.set(bento.x, 0, bento.z);
+      storySession = null; storyBox.hidden = true;
+      arrival = null;
+      document.getElementById('arrival-veil').hidden = true;
+      document.getElementById('arrival-skip').hidden = true;
+      document.body.classList.remove('arrival');
+      state.mode = 'playing'; state.modalOpen = false;
+      document.getElementById('hud').style.display = 'block';
+      setZone('village', 0, -8, Math.PI); showPcHints();
+      showToast('Missão iniciada: Uma arma de verdade', '#86efac');
+    };
+    document.getElementById('arrival-skip').onclick = finishArrival;
+    const updateArrival = (dt, now) => {
+      if (!arrival) return;
+      arrival.elapsed += dt;
+      const t = arrival.elapsed, bento = arrival.bento;
+      const open = Math.max(0, Math.min(1, (t - 0.45) / 1.75));
+      const ease = open * open * (3 - 2 * open);
+      const veil = document.getElementById('arrival-veil');
+      veil.hidden = open >= 1;
+      veil.children[0].style.transform = 'translateY(' + (-100 * ease) + '%)';
+      veil.children[1].style.transform = 'translateY(' + (100 * ease) + '%)';
+      const walk = Math.max(0, Math.min(1, (t - 2.2) / 3));
+      bento.x = -7 + 7 * walk; bento.z = -5 + 0.4 * walk;
+      bento.group.position.set(bento.x, 0, bento.z);
+      if (t >= 5.2 && !arrival.startedDialogue) {
+        arrival.startedDialogue = true; startStory(arrivalLines, finishArrival);
+      }
+      for (let i = 0; i < villageNpcs.length; i++) {
+        const n = villageNpcs[i], pt = n.style.patrol;
+        const resume = arrival.startedDialogue && storySession && storySession.index >= 3 + i % 3;
+        n.walking = n === bento && walk > 0 && walk < 1;
+        if (resume && pt && n !== bento) {
+          const tx = n.patrolDir > 0 ? pt.x1 : pt.x0, tz = n.patrolDir > 0 ? pt.z1 : pt.z0;
+          const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+          if (d < 0.15) n.patrolDir *= -1;
+          else {
+            const step = Math.min(d, pt.speed * dt);
+            n.x += dx / d * step; n.z += dz / d * step;
+            n.group.position.set(n.x, 0, n.z); n.facingYaw = Math.atan2(dx, dz); n.walking = true;
+          }
+        } else n.facingYaw = Math.atan2(player.position.x - n.x, player.position.z - n.z);
+        n.group.rotation.y = n.facingYaw;
+        if (n.mannequin) {
+          const m = n.mannequin, bones = [m.hip, m.spine, m.head, m.armUR, m.armLR, m.armUL, m.armLL, m.legUL, m.legLL, m.legUR, m.legLR];
+          bones.forEach(b => { if (b) b.deltaQuat.identity(); });
+          rotateBoneCharAxis(m.armUR, AXIS_Z, 1.3); rotateBoneCharAxis(m.armUL, AXIS_Z, -1.3);
+          if (n.walking) {
+            const stride = Math.sin(now * 7.2) * 0.45;
+            rotateBoneCharAxis(m.legUL, AXIS_X, stride); rotateBoneCharAxis(m.legUR, AXIS_X, -stride);
+            rotateBoneCharAxis(m.armUR, AXIS_X, stride); rotateBoneCharAxis(m.armUL, AXIS_X, -stride);
+          }
+          bones.forEach(b => { if (b) b.bone.quaternion.copy(b.restLocalQuat).multiply(b.deltaQuat); });
+        }
+      }
+      const speaker = storySession?.lines[storySession.index]?.personagem;
+      const focus = arrival.startedDialogue ? (speaker === 'ele' ? player.position : bento.group.position) : player.position;
+      const side = speaker === 'ele' ? -1 : 1;
+      const desired = new THREE.Vector3(focus.x + (arrival.startedDialogue ? side * 3.6 : 8 - walk * 4),
+        4.2, focus.z + (arrival.startedDialogue && speaker === 'bento' ? 5 : -7));
+      camera.position.lerp(desired, 1 - Math.exp(-3 * dt));
+      camera.lookAt(focus.x, 1.25, focus.z);
+    };
+
+    const bentoAction = (label, callback) => {
+      const button = document.createElement('button');
+      button.className = 'btn gold'; button.textContent = label; button.onclick = callback;
+      document.getElementById('npc-modal-actions').appendChild(button);
+    };
+    const bentoPanel = (text) => {
+      document.getElementById('npc-modal-body').textContent = text;
+      document.getElementById('npc-modal-actions').replaceChildren();
+    };
+    const showBentoMenu = () => {
+      bentoPanel('Mestre Bento · O que precisa, aventureiro?');
+      bentoAction('Missões', showBentoMissions);
+      bentoAction('Redistribuir pontos (50g)', () => {
+        if (state.gold < 50) return showToast('Ouro insuficiente!', '#f87171');
+        if (inCombat()) return showToast('Espere sair de combate.', '#f87171');
+        state.gold -= 50;
+        Object.keys(state.points).forEach(k => { state.points[k] = 5; });
+        const s = computePlayerStats();
+        state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
+        updateHud(); showToast('Pontos devolvidos. Abra Personagem para redistribuir.', '#86efac'); closeNpcDialog();
+      });
+      bentoAction('Conversar', () => {
+        ovNpc.classList.remove('visible');
+        startStory([
+          fala('bento', 'serio', 'Quem entra nesse jogo só volta pra vida real quando zera ele.'),
+          fala('bento', 'neutro', 'Dormir aqui não te leva pra casa — só te faz acordar aqui de novo, mais forte.'),
+          fala('bento', 'sorrindo', 'Pra voltar, é zerando. Um passo de cada vez, começando pela loja.')
+        ], closeNpcDialog);
+      });
+    };
+    const showBentoMissions = () => {
+      bentoPanel(getQuestText());
+      if (canTurnInQuest()) bentoAction('Entregar missão', deliverBentoQuest);
+      bentoAction('Voltar', showBentoMenu);
+    };
+    const deliverBentoQuest = () => {
+      if (!canTurnInQuest()) return;
+      let lines;
+      if (state.questStage === 1) {
+        const weapon = activeWeapon();
+        const reaction = { sword: 'Espada? Clássico.', staff: 'Cajado? Corajoso.', bow: 'Arco? Paciência é uma arma também.' };
+        lines = [fala('bento', 'sorrindo', reaction[weapon])];
+      } else if (state.questStage === 2) {
+        lines = [fala('bento', 'sorrindo', 'Nível novo rende pontos de atributo. Distribua esses pontos para formar sua build e fortalecer o seu jeito de lutar.')];
+      } else {
+        lines = [fala('bento', 'serio', 'Esse Goblin estava fora do padrão. Mais adiante fica a caverna, onde dizem que vive um Troll. É nosso próximo caminho.')];
+      }
+      const stage = state.questStage++;
+      state.questAccepted = state.questStage < 4;
+      const reward = stage === 2 ? 80 : stage === 3 ? 120 : 0;
+      if (reward) { state.gold += reward; showToast('Missão entregue · +' + reward + 'g', '#ffd54f'); }
+      else showToast('Uma arma de verdade concluída!', '#86efac');
+      updateHud(); ovNpc.classList.remove('visible');
+      startStory(lines, closeNpcDialog);
+    };
 
     const ovStats = document.getElementById('ov-stats');
     const statNames = { maxHP: 'HP', maxMP: 'MP', atk: 'Ataque', matk: 'Magia', def: 'Defesa',
@@ -3820,6 +4074,7 @@
       if (!item || item.quantity) return;
       if (state.gold < item.price) { shopFeedback('Ouro insuficiente.'); return; }
       state.gold -= item.price; item.quantity = 1;
+      if (item.slot === 'weapon' && !state.questBoughtWeapons.includes(item.id)) state.questBoughtWeapons.push(item.id);
       updateHud(); shopFeedback('Comprou ' + item.name + '. Equipe na mochila.'); renderShop();
     };
     document.getElementById('shop-sell').onclick = () => {
@@ -3963,7 +4218,7 @@
         enemy.group.visible = false;
         enemy.uiEl.style.display = 'none';
         addXpAndGold(enemy.stats.xp, enemy.stats.gold);
-        registerKill(enemy.kind);
+        registerKill(enemy);
       }
     };
 
@@ -4225,6 +4480,11 @@
 
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
+      if (storySession) {
+        if (k === 'e' && !e.repeat) { e.preventDefault(); advanceStory(); }
+        return;
+      }
+      if (state.mode === 'arrival') return;
       if (state.shopOpen) {
         if (k === 'escape') { e.preventDefault(); closeShop(); }
         return;
@@ -4310,6 +4570,12 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, clock.getDelta());
       const now = clock.elapsedTime;
+      updateStory(dt);
+      if (state.mode === 'arrival') {
+        updateArrival(dt, now);
+        renderer.render(scene, camera);
+        return;
+      }
       if (state.mode !== 'playing') return;
       if (state.bagOpen) return;
       fpsFrames++;
@@ -4803,6 +5069,12 @@
 
       // Esconde apenas rótulos de NPC/portal (barras de inimigos já foram filtradas)
       tagEls.forEach((el) => { el.style.display = 'none'; });
+      if (state.zone === 'overworld' && state.questStage === 3 && !state.questGoblinKilled &&
+        markedGoblin && !markedGoblin.dead &&
+        Math.hypot(player.position.x - markedGoblin.group.position.x, player.position.z - markedGoblin.group.position.z) < 40) {
+        const p = markedGoblin.group.position;
+        setTag('quest-marked-goblin', '◆ Goblin da missão', p.x, p.y + 2.7, p.z, 'boss');
+      }
 
       for (const pt of portals[state.zone]) {
         pt.mesh.rotation.y = now * 0.9;
@@ -4892,8 +5164,8 @@
           }
 
           let badge = '';
-          if (n.role === 'quest') badge = canTurnInQuest() ? ' [✓]' : (!state.questAccepted && state.questStage < 4 ? ' [!]' : '');
-          else if (n.role === 'shop') badge = ' (Loja)';
+          if (n.role === 'quest') badge = canTurnInQuest() ? ' [✓]' : '';
+          else if (n.role === 'shop') badge = state.questStage === 1 && !canTurnInQuest() ? ' [!] Loja' : ' (Loja)';
           else if (n.role === 'inn') badge = ' (Pousada)';
           const d = Math.hypot(player.position.x - n.x, player.position.z - n.z);
           if (d < 16) setTag(`npc_${n.name}`, `${n.name}${badge}`, n.x, 2.25 * n.style.heightScale, n.z);

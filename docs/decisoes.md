@@ -106,3 +106,22 @@ Exemplos no nível 5, com arma Tech e sem apoio ou vestimenta.
 O save versão 2 guarda nível, XP, ouro, atributos, itens e progresso das
 missões em `localStorage`. Saves antigos de classe reiniciam com aviso.
 Novo jogo exige confirmação antes de apagar o save.
+
+## Chegada à Vila da Padaria e Mestre Bento
+
+A primeira chegada acontece junto à fonte, com abertura dos olhos, aproximação
+do Mestre Bento e diálogo. Pular libera o jogo e inicia a primeira missão.
+A marca de cena vista é persistida desde o início da chegada. Saves anteriores
+não repetem a cena. Os 200g apresentados na fala são o saldo inicial existente.
+
+O jogo só permite voltar à vida real ao zerá-lo. Bento orienta a build por
+itens e pontos e cobra 50g pela redistribuição. A cadeia pede uma arma comprada
+e equipada, três Slimes e um Goblin específico dos ramos. As duas últimas
+entregas concedem 80g e 120g. A caverna e o Troll são apresentados como próximo
+passo narrativo, sem abrir outra missão.
+
+O diálogo JRPG usa registros de personagem, expressão e texto, com escolhas
+que alteram apenas a reação imediata. Nesta fase a moldura mostra uma inicial
+quando não há retrato. Arquivos em `docs/assets/retratos/`, como
+`mestre-bento-neutro.png` e `ele-surpreso.png`, são carregados automaticamente
+quando disponíveis.
