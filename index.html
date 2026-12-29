@@ -3570,12 +3570,24 @@
     // 8. PARTÍCULAS DE IMPACTO, UI, NPCs E COMBATE
     // =========================================================================
     const bursts = [];
+    const sparkPool = [];
+    const sparkGeometry = new THREE.OctahedronGeometry(0.14, 0);
+    const impactRings = [];
+    const ringPool = [];
+    const impactGeometry = new THREE.RingGeometry(0.65, 0.75, 16);
+    const runeVertices = [];
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, x = Math.cos(a) * 0.94, y = Math.sin(a) * 0.94;
+      runeVertices.push(x, y + 0.13, 0, x - 0.09, y, 0, x, y - 0.13, 0,
+        x, y + 0.13, 0, x, y - 0.13, 0, x + 0.09, y, 0);
+    }
+    const runeGeometry = new THREE.BufferGeometry();
+    runeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(runeVertices, 3));
     const spawnBurst = (x, y, z, color) => {
-      for (let i = 0; i < 8; i++) {
-        const spark = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.14, 0),
-          new THREE.MeshBasicMaterial({ color })
-        );
+      for (let i = 0; i < 8 && bursts.length < 96; i++) {
+        const spark = sparkPool.pop() || new THREE.Mesh(sparkGeometry, new THREE.MeshBasicMaterial());
+        spark.material.color.setHex(color);
+        spark.scale.setScalar(1);
         spark.position.set(x, y, z);
         const a = (i / 8) * Math.PI * 2;
         scene.add(spark);
@@ -3587,6 +3599,21 @@
           life: 0.35
         });
       }
+    };
+
+    const spawnImpact = (x, y, z, color, large = false, style = 'staff') => {
+      spawnBurst(x, y, z, color);
+      if (impactRings.length >= 12) return;
+      const mesh = ringPool.pop() || new THREE.Mesh(impactGeometry,
+        new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      if (!mesh.children.length) mesh.add(new THREE.Mesh(runeGeometry, mesh.material));
+      mesh.children[0].visible = style === 'staff';
+      mesh.material.color.setHex(color);
+      mesh.material.opacity = 1;
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(large ? 1.5 : 0.85);
+      scene.add(mesh);
+      impactRings.push({ mesh, life: 0.28, size: large ? 1.5 : 0.85, style });
     };
 
     const toastBox = document.getElementById('toasts');
@@ -3775,6 +3802,7 @@
     const addXpAndGold = (xp, gold) => {
       if (gold > 0) { state.gold += gold; showToast(`+${gold} Ouro`, '#ffd54f'); }
       if (xp > 0 && state.level < MAX_LEVEL) {
+        const previousLevel = state.level;
         state.xp += xp;
         showToast(`+${xp} XP`, '#67e8f9');
         while (state.level < MAX_LEVEL && state.xp >= getXpToNext(state.level)) {
@@ -3786,6 +3814,10 @@
           showToast(`LEVEL UP! Nível ${state.level}`, '#fde047');
         }
         if (state.level >= MAX_LEVEL) state.xp = 0;
+        if (state.level !== previousLevel) {
+          refreshLivingEnemies();
+          showToast('Os monstros ficaram mais fortes!', '#fda4af');
+        }
       }
       updateHud();
     };
@@ -3802,7 +3834,6 @@
         state.trollKilled = 1;
         showToast('TROLL DERROTADO! Volte à Vila!', '#fde047');
       }
-        const previousLevel = state.level;
       updateHud();
     };
 
@@ -3814,10 +3845,6 @@
       state.hp = Math.min(s.maxHP, state.hp + heal);
       spawnBurst(player.position.x, 1.2, player.position.z, 0x4ade80);
       showToast(`+${heal} HP`, '#86efac');
-        if (state.level !== previousLevel) {
-          refreshLivingEnemies();
-          showToast('Os monstros ficaram mais fortes!', '#fda4af');
-        }
       updateHud();
     };
 
@@ -4089,12 +4116,18 @@
       return best;
     };
 
-    const damageEnemy = (enemy, rawDmg, isMagic, isSpecial = false) => {
+    // Adaptador do equipamento atual para os efeitos, independente da classe.
+    const STARTING_WEAPONS = { Guerreiro: 'sword', Mago: 'staff', Arqueiro: 'bow' };
+    const activeWeapon = () => STARTING_WEAPONS[state.playerClass];
+    const WEAPON_COLORS = { sword: 0xffdc85, staff: 0x5eeaff, bow: 0xffdf70 };
+    const enemyChestY = (e) => e.group.position.y + ENEMY_GLB_CONFIG[e.kind].targetHeight * 0.55;
+
+    const damageEnemy = (enemy, rawDmg, isMagic, isSpecial = false, weapon = activeWeapon()) => {
       if (enemy.dead) return;
       const mitigation = isMagic ? enemy.stats.def * 0.25 : enemy.stats.def * 0.5;
       const dmg = Math.max(3, Math.round(rawDmg - mitigation));
       enemy.hp = Math.max(0, enemy.hp - dmg);
-      spawnBurst(enemy.group.position.x, enemy.kind === 'troll' ? 2.2 : 1.0, enemy.group.position.z, isMagic ? 0x5eeeff : 0xfde047);
+      spawnImpact(enemy.group.position.x, enemyChestY(enemy), enemy.group.position.z, WEAPON_COLORS[weapon], isSpecial, weapon);
       showToast(`${enemy.stats.name}: -${dmg}`, isMagic ? '#67e8f9' : '#fde047');
 
       // Knockback por velocidade (mais natural que teleportar) e squash & stretch no impacto
@@ -4131,47 +4164,60 @@
       }
     };
 
+    const stuckArrows = [];
+    const orbGeo = new THREE.IcosahedronGeometry(0.27, 1);
+    const arrowTip = new THREE.ConeGeometry(0.12, 0.36, 5);
+    const arrowBody = new THREE.CylinderGeometry(0.035, 0.035, 0.85, 5);
+    const weaponMats = {
+      staff: new THREE.MeshBasicMaterial({ color: WEAPON_COLORS.staff }),
+      bow: new THREE.MeshBasicMaterial({ color: WEAPON_COLORS.bow })
+    };
+    const createWeaponProjectile = (weapon, special) => {
+      const group = new THREE.Group();
+      if (weapon === 'staff') {
+        group.add(new THREE.Mesh(orbGeo, weaponMats.staff));
+        if (special) group.scale.setScalar(1.6);
+      } else {
+        const body = new THREE.Mesh(arrowBody, weaponMats.bow);
+        const tip = new THREE.Mesh(arrowTip, weaponMats.bow);
+        body.rotation.x = tip.rotation.x = Math.PI / 2;
+        tip.position.z = 0.5;
+        group.add(body, tip);
+      }
+      return group;
+    };
+
     const executeAttackHit = (isSpecial = false) => {
       if (state.mode !== 'playing') return;
       const s = computePlayerStats(state.playerClass, state.level);
-      const fx = Math.sin(player.rotation.y);
-      const fz = Math.cos(player.rotation.y);
-
-      if (state.playerClass === 'Guerreiro') {
+      const weapon = activeWeapon();
+      const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+      if (weapon === 'sword') {
         const range = isSpecial ? 4.2 : 3.2;
-        const dmg = Math.round(s.atk * (isSpecial ? 1.7 : 1.0));
-        const slashGeo = new THREE.RingGeometry(0.95, range * 0.9, 24, 1, 0, isSpecial ? Math.PI * 2 : Math.PI);
-        const slashMat = new THREE.MeshBasicMaterial({
-          color: isSpecial ? 0xffae2e : 0xffffff,
-          transparent: true,
-          opacity: 0.9,
-          side: THREE.DoubleSide
-        });
-        const slash = new THREE.Mesh(slashGeo, slashMat);
+        const dmg = Math.round(s.atk * (isSpecial ? 1.7 : 1));
+        const slash = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, range * 0.9, 24, 1, 0, isSpecial ? Math.PI * 2 : Math.PI),
+          new THREE.MeshBasicMaterial({ color: WEAPON_COLORS.sword, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+        );
         slash.rotation.x = -Math.PI / 2;
         slash.rotation.z = -player.rotation.y;
-        slash.position.set(player.position.x, 1.05, player.position.z);
-        slash.scale.setScalar(0.85);
+        slash.position.set(player.position.x, player.position.y + 1.05, player.position.z);
         scene.add(slash);
         slashFx.push({ mesh: slash, life: 0.2, maxLife: 0.2 });
-
         for (const e of enemies) {
-          if (e.zone !== state.zone || e.dead) continue;
-          if (Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= range) {
-            damageEnemy(e, dmg, false, isSpecial);
+          if (e.zone === state.zone && !e.dead &&
+            Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) <= range) {
+            damageEnemy(e, dmg, false, isSpecial, weapon);
           }
         }
       } else {
-        const isMagic = state.playerClass === 'Mago';
-        const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 : 1.0));
-        const mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(isMagic ? (isSpecial ? 0.44 : 0.26) : 0.16, 1),
-          new THREE.MeshBasicMaterial({ color: isMagic ? 0x56f0ff : 0xffe066 })
-        );
-        mesh.position.set(player.position.x + fx * 0.8, 1.25, player.position.z + fz * 0.8);
+        const isMagic = weapon === 'staff';
+        const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 : 1));
+        const mesh = createWeaponProjectile(weapon, isSpecial);
+        mesh.position.set(player.position.x + fx * 0.8, player.position.y + 1.25, player.position.z + fz * 0.8);
         scene.add(mesh);
-        const spd = isSpecial ? 23 : 19;
-        projectiles.push({ mesh, vx: fx * spd, vz: fz * spd, dmg, isMagic, isSpecial, life: 1.0 });
+        projectiles.push({ mesh, weapon, target: findNearestEnemy(16), zone: state.zone,
+          vx: fx, vz: fz, speed: isSpecial ? 23 : 19, dmg, isMagic, isSpecial, life: 1 });
       }
     };
 
@@ -4187,7 +4233,7 @@
         state.attackCooldown = 0.48;
       }
 
-      const target = findNearestEnemy(state.playerClass === 'Guerreiro' ? 5 : 16);
+      const target = findNearestEnemy(activeWeapon() === 'sword' ? 5 : 16);
       if (target) {
         player.rotation.y = Math.atan2(target.group.position.x - player.position.x, target.group.position.z - player.position.z);
       }
@@ -4628,7 +4674,23 @@
         b.mesh.position.z += b.vz * simDt;
         b.vy -= 9 * simDt;
         b.mesh.scale.setScalar(Math.max(0.01, b.life / 0.35));
-        if (b.life <= 0) { scene.remove(b.mesh); bursts.splice(i, 1); }
+        if (b.life <= 0) { scene.remove(b.mesh); sparkPool.push(b.mesh); bursts.splice(i, 1); }
+      }
+      for (let i = impactRings.length - 1; i >= 0; i--) {
+        const r = impactRings[i];
+        r.life -= simDt;
+        r.mesh.quaternion.copy(camera.quaternion);
+        if (r.style === 'sword') r.mesh.rotateZ(-0.55);
+        const size = r.size * (1.4 - r.life);
+        r.mesh.scale.set(size, size * (r.style === 'sword' ? 0.32 : 1), 1);
+        r.mesh.material.opacity = Math.max(0, r.life / 0.28);
+        if (r.life <= 0) { scene.remove(r.mesh); ringPool.push(r.mesh); impactRings.splice(i, 1); }
+      }
+      for (let i = stuckArrows.length - 1; i >= 0; i--) {
+        const a = stuckArrows[i];
+        a.life -= simDt;
+        a.mesh.position.set(a.target.group.position.x + a.ox, enemyChestY(a.target), a.target.group.position.z + a.oz);
+        if (a.life <= 0 || a.target.dead) { scene.remove(a.mesh); stuckArrows.splice(i, 1); }
       }
 
       // Câmera orbital + screen shake quadrático (ou vista top-down com tecla T em ?debug=1)
@@ -4653,32 +4715,52 @@
         camShakeTrauma = Math.max(0, camShakeTrauma - 2.6 * dt);
       }
 
-      // Projéteis
+      // Projéteis visíveis seguem o peito do alvo enquanto ele estiver vivo.
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.life -= simDt;
-        p.mesh.position.x += p.vx * simDt;
-        p.mesh.position.z += p.vz * simDt;
-        p.mesh.rotation.y += 12 * simDt;
-        let hit = false;
-        for (const e of enemies) {
-          if (e.zone !== state.zone || e.dead) continue;
-          if (Math.hypot(e.group.position.x - p.mesh.position.x, e.group.position.z - p.mesh.position.z) < (e.kind === 'troll' ? 1.8 : 1.0)) {
+        let hit = false, retained = false;
+        const e = p.target;
+        if (p.zone !== state.zone) { scene.remove(p.mesh); projectiles.splice(i, 1); continue; }
+        if (e && !e.dead && e.zone === p.zone) {
+          const dx = e.group.position.x - p.mesh.position.x;
+          const dy = enemyChestY(e) - p.mesh.position.y;
+          const dz = e.group.position.z - p.mesh.position.z;
+          const d = Math.hypot(dx, dy, dz);
+          const step = p.speed * simDt;
+          if (d <= step + 0.45) {
             if (p.isSpecial && p.isMagic) {
               for (const ao of enemies) {
                 if (ao.zone === state.zone && !ao.dead &&
-                  Math.hypot(ao.group.position.x - p.mesh.position.x, ao.group.position.z - p.mesh.position.z) < 3.6) {
-                  damageEnemy(ao, p.dmg, true, true);
+                  Math.hypot(ao.group.position.x - e.group.position.x, ao.group.position.z - e.group.position.z) < 3.6) {
+                  damageEnemy(ao, p.dmg, true, true, p.weapon);
                 }
               }
             } else {
-              damageEnemy(e, p.dmg, p.isMagic, p.isSpecial);
+              damageEnemy(e, p.dmg, p.isMagic, p.isSpecial, p.weapon);
             }
             hit = true;
-            break;
+            if (p.weapon === 'bow' && !e.dead && stuckArrows.length < 12) {
+              const ox = -dx / (d || 1) * 0.45, oz = -dz / (d || 1) * 0.45;
+              p.mesh.position.set(e.group.position.x + ox, enemyChestY(e), e.group.position.z + oz);
+              stuckArrows.push({ mesh: p.mesh, target: e, ox, oz, life: 0.4 });
+              retained = true;
+            }
+          } else {
+            p.mesh.position.x += dx / d * step;
+            p.mesh.position.y += dy / d * step;
+            p.mesh.position.z += dz / d * step;
+            p.mesh.lookAt(e.group.position.x, enemyChestY(e), e.group.position.z);
           }
+        } else {
+          p.mesh.position.x += p.vx * p.speed * simDt;
+          p.mesh.position.z += p.vz * p.speed * simDt;
+          p.mesh.rotation.y = Math.atan2(p.vx, p.vz);
         }
-        if (hit || p.life <= 0) { scene.remove(p.mesh); projectiles.splice(i, 1); }
+        if (hit || p.life <= 0) {
+          if (!retained) scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
       }
 
       // IA inimigos + barras projetadas
@@ -4703,6 +4785,11 @@
               if (e.glb) playEnemyAction(e, 'Idle', 0.05);
             }
           }
+          continue;
+        }
+        if (e.zone !== state.zone ||
+          Math.hypot(player.position.x - e.group.position.x, player.position.z - e.group.position.z) > 45) {
+          e.uiEl.style.display = 'none';
           continue;
         }
 
@@ -4752,6 +4839,15 @@
         const dx = player.position.x - e.group.position.x;
         const dz = player.position.z - e.group.position.z;
         const dist = Math.hypot(dx, dz);
+        const homeDistance = Math.hypot(e.group.position.x - e.homeX, e.group.position.z - e.homeZ);
+        if (homeDistance > 22) {
+          e.leashing = true;
+          e.windupTimer = 0;
+          e.strikeTimer = 0;
+          e.telegraph.visible = false;
+        } else if (homeDistance < 0.5) {
+          e.leashing = false;
+        }
         const hitRange = e.kind === 'troll' ? e.stats.range * 1.25 : e.stats.range * 1.05;
         if (e.atkTimer > 0) e.atkTimer -= simDt;
         let moving = false;
@@ -4787,11 +4883,6 @@
               // Onda de choque no chão do golpe pesado do chefe Troll
               const waveGeo = new THREE.RingGeometry(0.6, e.stats.range * 1.25, 28);
               const waveMat = new THREE.MeshBasicMaterial({ color: 0x7ee8ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-        if (e.zone !== state.zone ||
-          Math.hypot(player.position.x - e.group.position.x, player.position.z - e.group.position.z) > 45) {
-          e.uiEl.style.display = 'none';
-          continue;
-        }
               const wave = new THREE.Mesh(waveGeo, waveMat);
               wave.rotation.x = -Math.PI / 2;
               wave.position.set(e.group.position.x, 0.14, e.group.position.z);
@@ -4810,6 +4901,7 @@
               } else {
                 const dmg = Math.max(2, e.stats.atk - Math.round(ps.def * 0.65));
                 state.hp = Math.max(0, state.hp - dmg);
+                spawnImpact(player.position.x, player.position.y + 1.0, player.position.z, 0xff765e, e.kind === 'troll');
                 addCameraShake(e.kind === 'troll' ? 0.55 : 0.36);
                 showToast(`-${dmg} HP`, '#fca5a5');
                 updateHud();
@@ -4839,15 +4931,6 @@
             if (!e.glb) {
               e.group.rotation.x = 0;
               if (e.kind === 'goblin') { e.parts.club.rotation.x = 0.65; e.parts.torso.rotation.z = 0; }
-        const homeDistance = Math.hypot(e.group.position.x - e.homeX, e.group.position.z - e.homeZ);
-        if (homeDistance > 22) {
-          e.leashing = true;
-          e.windupTimer = 0;
-          e.strikeTimer = 0;
-          e.telegraph.visible = false;
-        } else if (homeDistance < 0.5) {
-          e.leashing = false;
-        }
               if (e.kind === 'troll') { e.parts.armL.rotation.x = 0; e.parts.armR.rotation.x = 0; }
             }
           }

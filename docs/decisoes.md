@@ -29,3 +29,35 @@ A mochila pausa a simulação enquanto estiver aberta. Poções compartilham as
 quantidades existentes do jogo. Equipamentos registram seus bônus no status
 exibido nesta etapa, sem alterar o combate. Crítico é um valor informativo por
 classe. Cristal e Chave ficam reservados para uso futuro.
+
+## Densidade, escala e impactos
+
+Distribuição aprovada em 28/12/2026. A vila permanece segura. Os grupos
+evitam a estrada e os colisores existentes.
+
+| Trecho | Slimes | Goblins | Demônios |
+| --- | ---: | ---: | ---: |
+| Início da trilha | 9 | 0 | 0 |
+| Meio da floresta | 0 | 8 | 0 |
+| Final e boca da caverna | 0 | 0 | 4 |
+| Cinco ramos laterais | 3 | 6 | 6 |
+| Caminho da caverna | 0 | 2 | 2 |
+| Total comum | 12 | 16 | 12 |
+
+O Troll fica sozinho na arena. Inimigos comuns reaparecem após 60 segundos,
+quando o jogador estiver a mais de 35 unidades do ponto de origem. A IA dorme
+além de 45 unidades e retorna à origem após se afastar mais de 22 unidades,
+sem recuperar HP. O Troll não reaparece.
+
+O nível deriva do jogador com ajustes de -1 para Slime, 0 para Goblin, +1
+para Demônio e máximo entre 10 e jogador +2 para Troll. Para cada atributo,
+o valor é arredondado de `base × (1 + n × crescimento)`. O crescimento é
+0,12 para HP, 0,075 para ataque e 0,08 para defesa, XP e ouro. O valor de
+`n` é o nível menos 1 nos comuns e menos 10 no Troll. Ao subir de nível,
+todos os vivos mantêm a proporção de HP, com arredondamento para inteiro.
+
+Os efeitos usam o tipo de arma do equipamento inicial. O corte aparece à
+frente do personagem e o impacto no peito do alvo. O cajado lança um orbe
+com partículas e runas no impacto. O arco mostra a flecha e sua fixação
+breve no alvo. O especial amplia o impacto. Partículas e anéis usam pools
+limitados, sem traços ligando os personagens.
