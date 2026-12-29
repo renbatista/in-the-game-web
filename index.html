@@ -1992,19 +1992,36 @@
       let skirt=mesh(new THREE.CylinderGeometry(0.185,0.235,0.2,20,1,true),M.black,0,-0.05,0,hips);
       skirt.scale.z=0.82;skirt.material=M.black;
 
-      let torso=new THREE.Group();torso.position.y=0.12;torso.name='torso';hips.add(torso);
-      let chest=mesh(new THREE.CylinderGeometry(0.2,0.155,0.5,22),M.black,0,0.22,0,torso);
-      chest.scale.z=0.74;
-      let pecs=mesh(new THREE.SphereGeometry(0.2,22,16),M.black,0,0.42,0,torso);
+      // coluna em 3 segmentos (cintura → tronco → peito) somando a mesma altura original
+      let waist=new THREE.Group();waist.position.y=0.08;waist.name='waist';hips.add(waist);
+      let waistFill=mesh(new THREE.SphereGeometry(0.155,18,14),M.black,0,0.04,0,waist);
+      waistFill.scale.set(1.02,0.72,0.74);
+      let waistCore=mesh(new THREE.CylinderGeometry(0.168,0.155,0.19,20),M.black,0,0.08,0,waist);
+      waistCore.scale.z=0.74;
+
+      let torso=new THREE.Group();torso.position.y=0.14;torso.name='torso';waist.add(torso);
+      let torsoFill=mesh(new THREE.SphereGeometry(0.168,18,14),M.black,0,0.01,0,torso);
+      torsoFill.scale.set(1.02,0.68,0.74);
+      let midTorso=mesh(new THREE.CylinderGeometry(0.188,0.164,0.25,20),M.black,0,0.11,0,torso);
+      midTorso.scale.z=0.74;
+
+      let chest=new THREE.Group();chest.position.y=0.22;chest.name='chest';torso.add(chest);
+      let chestFill=mesh(new THREE.SphereGeometry(0.186,18,14),M.black,0,-0.01,0,chest);
+      chestFill.scale.set(1.04,0.66,0.74);
+      let chestUpper=mesh(new THREE.CylinderGeometry(0.2,0.186,0.19,22),M.black,0,0.06,0,chest);
+      chestUpper.scale.z=0.74;
+      let pecs=mesh(new THREE.SphereGeometry(0.2,22,16),M.black,0,0.1,0,chest);
       pecs.scale.set(1.12,0.72,0.76);
       // gola e fecho tech (magia + tecnologia)
-      let collar=mesh(new THREE.TorusGeometry(0.1,0.028,10,22),M.charcoal,0,0.52,0.01,torso);
+      let collar=mesh(new THREE.TorusGeometry(0.1,0.028,10,22),M.charcoal,0,0.2,0.01,chest);
       collar.rotation.x=Math.PI/2.25;
-      mesh(new THREE.OctahedronGeometry(0.032),M.cyan,0,0.44,0.155,torso);
-      let zip=mesh(new THREE.BoxGeometry(0.018,0.4,0.012),M.darkSteel,0,0.24,0.148,torso);
+      mesh(new THREE.OctahedronGeometry(0.032),M.cyan,0,0.12,0.155,chest);
+      let zip=mesh(new THREE.BoxGeometry(0.018,0.38,0.012),M.darkSteel,0,-0.08,0.148,chest);
 
-      let headG=new THREE.Group();headG.position.y=0.56;headG.name='head';torso.add(headG);
-      capsule(0.05,0.05,M.skin,0,0.0,0,headG); // pescoço
+      // pescoço separado da cabeça para inclinação mais natural
+      let neck=new THREE.Group();neck.position.y=0.16;neck.name='neck';chest.add(neck);
+      capsule(0.05,0.065,M.skin,0,0.045,0,neck);
+      let headG=new THREE.Group();headG.position.y=0.08;headG.name='head';neck.add(headG);
       let head=mesh(new THREE.SphereGeometry(0.155,26,22),M.skin,0,0.17,0,headG);
       head.scale.set(0.92,1.08,0.96);
       let jaw=mesh(new THREE.SphereGeometry(0.11,20,16),M.skin,0,0.07,0.035,headG);
@@ -2034,56 +2051,76 @@
         fringe.rotation.x=2.75;fringe.rotation.z=(hi-2)*0.14;
       }
 
-      /* braços */
+      /* braços: clavícula → ombro → cotovelo → pulso → mão com dedos */
       function buildArm(side){ // side: 1 = direito(+x), -1 = esquerdo
+        let clavicle=new THREE.Group();
+        clavicle.position.set(0.08*side,0.14,0);
+        clavicle.name=side>0?'clavicle_r':'clavicle_l';
+        chest.add(clavicle);
         let shoulder=new THREE.Group();
-        shoulder.position.set(0.245*side,0.46,0);
+        shoulder.position.set(0.165*side,0,0);
         shoulder.name=side>0?'upper_arm_r':'upper_arm_l';
-        torso.add(shoulder);
+        clavicle.add(shoulder);
         let delt=mesh(new THREE.SphereGeometry(0.088,18,14),M.black,0.01*side,0.01,0,shoulder);
         delt.scale.set(1,1.15,1);
         capsule(0.062,0.17,M.black,0,-0.15,0,shoulder); // manga
         let elbow=new THREE.Group();elbow.position.y=-0.3;elbow.name=side>0?'forearm_r':'forearm_l';
         shoulder.add(elbow);
         capsule(0.052,0.15,M.skin,0,-0.13,0,elbow);
-        let wrist=mesh(new THREE.CylinderGeometry(0.055,0.06,0.07,14),M.belt,0,-0.24,0,elbow);
-        let hand=new THREE.Group();hand.position.y=-0.3;hand.name=side>0?'hand_r':'hand_l';
-        elbow.add(hand);
-        let palm=mesh(new THREE.SphereGeometry(0.058,16,12),M.skin,0,-0.035,0,hand);
-        palm.scale.set(0.85,1.25,0.95);
-        let thumb=capsule(0.018,0.035,M.skin,-0.045*side,-0.05,0.03,hand);
-        thumb.rotation.z=0.7*side;
+        let wrist=new THREE.Group();wrist.position.y=-0.24;wrist.name=side>0?'wrist_r':'wrist_l';
+        elbow.add(wrist);
+        mesh(new THREE.CylinderGeometry(0.055,0.06,0.07,14),M.belt,0,0,0,wrist);
+        let hand=new THREE.Group();hand.position.y=-0.06;hand.name=side>0?'hand_r':'hand_l';
+        wrist.add(hand);
+        let palm=mesh(new THREE.SphereGeometry(0.054,16,12),M.skin,0,-0.032,0,hand);
+        palm.scale.set(0.84,1.15,0.9);
+        // polegar simples
+        let thumb=new THREE.Group();thumb.position.set(-0.04*side,-0.035,0.025);
+        hand.add(thumb);
+        let thumbMesh=capsule(0.016,0.032,M.skin,0,-0.015,0,thumb);
+        thumbMesh.rotation.z=0.55*side;
+        // dedos agrupados em 2 falanges para fechar firmes em volta do cabo
+        let fingers=new THREE.Group();fingers.position.set(0.008*side,-0.068,0.026);
+        fingers.name=side>0?'fingers_r':'fingers_l';
+        hand.add(fingers);
+        let fingerMid=new THREE.Group();
+        fingers.add(fingerMid);
+        mesh(new THREE.BoxGeometry(0.064,0.038,0.026),M.skin,0,-0.018,0,fingerMid);
+        let fingerTip=new THREE.Group();fingerTip.position.set(0,-0.034,0);
+        fingerMid.add(fingerTip);
+        mesh(new THREE.BoxGeometry(0.058,0.032,0.022),M.skin,0,-0.014,0,fingerTip);
         let socket=new THREE.Group();
         socket.position.set(0,-0.06,0.02);
         socket.name=side>0?'socket_hand_r':'socket_hand_l';
         hand.add(socket);
-        return {shoulder:shoulder,elbow:elbow,hand:hand,socket:socket};
+        return {clavicle:clavicle,shoulder:shoulder,elbow:elbow,wrist:wrist,hand:hand,thumb:thumb,fingers:fingers,fingerTip:fingerTip,socket:socket};
       }
       let armR=buildArm(1),armL=buildArm(-1);
 
-      /* pernas */
+      /* pernas: coxa → joelho → tornozelo → pé */
       function buildLeg(side){
         let hip=new THREE.Group();hip.position.set(0.105*side,-0.03,0);
         hip.name=side>0?'thigh_r':'thigh_l';hips.add(hip);
         capsule(0.085,0.3,M.charcoal,0,-0.21,0,hip);
         let knee=new THREE.Group();knee.position.y=-0.43;knee.name=side>0?'shin_r':'shin_l';hip.add(knee);
         capsule(0.063,0.28,M.charcoal,0,-0.2,0,knee);
-        let bootTop=mesh(new THREE.CylinderGeometry(0.075,0.068,0.16,16),M.boot,0,-0.33,0,knee);
-        let foot=new THREE.Group();foot.position.y=-0.47;foot.name=side>0?'foot_r':'foot_l';knee.add(foot);
-        let shoe=mesh(new THREE.BoxGeometry(0.11,0.075,0.27),M.boot,0,-0.005,0.055,foot);
+        mesh(new THREE.CylinderGeometry(0.075,0.068,0.16,16),M.boot,0,-0.33,0,knee);
+        let ankle=new THREE.Group();ankle.position.y=-0.47;ankle.name=side>0?'ankle_r':'ankle_l';knee.add(ankle);
+        let foot=new THREE.Group();foot.position.set(0,0,0);foot.name=side>0?'foot_r':'foot_l';ankle.add(foot);
+        mesh(new THREE.BoxGeometry(0.11,0.075,0.27),M.boot,0,-0.005,0.055,foot);
         let toe=mesh(new THREE.SphereGeometry(0.056,14,12),M.boot,0,-0.01,0.185,foot);
         toe.scale.set(0.98,0.68,1);
         mesh(new THREE.BoxGeometry(0.115,0.028,0.29),mat(0x1a120c,0.9),0,-0.05,0.06,foot);
-        return {hip:hip,knee:knee,foot:foot};
+        return {hip:hip,knee:knee,ankle:ankle,foot:foot};
       }
       let legR=buildLeg(1),legL=buildLeg(-1);
 
-      /* sockets extras */
+      /* sockets extras (mesmos nomes obrigatórios) */
       function addSocket(name,parent,x,y,z){
         let s=new THREE.Group();s.name=name;s.position.set(x,y,z);parent.add(s);return s;
       }
-      let socketBack=addSocket('socket_back',torso,0,0.34,-0.17);
-      let socketChest=addSocket('socket_chest',torso,0,0.3,0.16);
+      let socketBack=addSocket('socket_back',chest,0,0.02,-0.17);
+      let socketChest=addSocket('socket_chest',chest,0,-0.02,0.16);
       let socketHead=addSocket('socket_head',headG,0,0.34,0);
       let allSockets=[armR.socket,armL.socket,socketBack,socketChest,socketHead];
 
@@ -2151,6 +2188,9 @@
           for(let j=0;j<4;j++)torus(g,0.068,0.014,WOOD_D,0,-0.38-j*0.1,0,Math.PI/2);
           sph(g,0.1,GOLD,0,-0.8,0);                                  /* pomo */
           add(g,new THREE.OctahedronGeometry(0.075),CYAN,0,-0.8,0.07);
+          const bladeBase=new THREE.Object3D();bladeBase.position.set(0,-0.18,0);g.add(bladeBase);
+          const bladeTip=new THREE.Object3D();bladeTip.position.set(0,1.48,0);g.add(bladeTip);
+          g.userData.bladeBase=bladeBase;g.userData.bladeTip=bladeTip;
           return g;
         }
 
@@ -2161,11 +2201,14 @@
           [ -0.55,0.05,0.62 ].forEach(function(y){torus(g,0.062,0.02,BRONZE,y===0.05?-0.01:0.02,y,0,Math.PI/2);});
           torus(g,0.3,0.045,GOLD,0,1.02,0,0,0,Math.PI*0.72,Math.PI*1.55);  /* crescente */
           sph(g,0.06,GOLD,-0.29,1.18,0); sph(g,0.06,GOLD,0.29,1.18,0);
-          let crystal=add(g,new THREE.OctahedronGeometry(0.21),VIOLET,0,1.02,0);
+          let crystalMat=VIOLET.clone();
+          let crystal=add(g,new THREE.OctahedronGeometry(0.21),crystalMat,0,1.02,0);
           crystal.scale.set(0.75,1.35,0.75);
-          torus(g,0.16,0.018,CYAN,0,1.02,0,Math.PI/2.4,0.4,0);       /* anel de energia */
+          let energyRing=torus(g,0.16,0.018,CYAN.clone(),0,1.02,0,Math.PI/2.4,0.4,0);       /* anel de energia */
           tube(g,[[0.14,0.72,0.05],[0.24,0.5,0.08],[0.2,0.34,0.05]],0.012,LEATHER,16); /* cordão */
           add(g,new THREE.OctahedronGeometry(0.055),AMBER,0.2,0.28,0.05);
+          const staffTip=new THREE.Object3D();staffTip.position.set(0,1.3,0);g.add(staffTip);
+          g.userData.crystal=crystal;g.userData.energyRing=energyRing;g.userData.staffTip=staffTip;
           return g;
         }
 
@@ -2179,15 +2222,40 @@
             sph(g,0.035,CYAN,q[0],q[1],0.1);
           });
           sph(g,0.07,CYAN,-0.62,1.05,0); sph(g,0.07,CYAN,-0.62,-1.05,0);
-          tube(g,[[-0.62,1.05,0],[-0.68,0,0],[-0.62,-1.05,0]],0.011,M(0xe8e2d2,0.6,0),24); /* corda */
+          // corda em 2 segmentos para puxar e vibrar sem recriar geometria
+          const stringMat=M(0xe8e2d2,0.6,0);
+          const stringGeo=new THREE.CylinderGeometry(0.011,0.011,1,6);
+          const stringTop=new THREE.Mesh(stringGeo,stringMat);
+          const stringBot=new THREE.Mesh(stringGeo,stringMat);
+          g.add(stringTop,stringBot);
+          const updateBowString=(pullX=0,vibeZ=0)=>{
+            const midX=-0.68-pullX, midZ=vibeZ;
+            const placeSeg=(seg,x1,y1,x2,y2,zMid,isTop)=>{
+              const mx=(x1+x2)*0.5, my=(y1+y2)*0.5, mz=zMid*0.5;
+              const dx=x2-x1, dy=y2-y1, dz=isTop?-zMid:zMid;
+              const len=Math.hypot(dx,dy,dz)||1;
+              seg.position.set(mx,my,mz);
+              seg.scale.set(1,len,1);
+              seg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx/len,dy/len,dz/len));
+            };
+            placeSeg(stringTop,midX,0,-0.62,1.05,midZ,true);
+            placeSeg(stringBot,-0.62,-1.05,midX,0,midZ,false);
+          };
+          updateBowString(0,0);
           cyl(g,0.065,0.065,0.34,LEATHER,0,0,0);
           box(g,0.14,0.3,0.14,BRONZE,0.02,0,0);                      /* corpo central */
           add(g,new THREE.OctahedronGeometry(0.085),CYAN,0.1,0,0);  /* núcleo de energia */
           torus(g,0.09,0.016,GOLD,0.16,0.34,0,0,Math.PI/2);          /* mira */
-          cyl(g,0.016,0.016,1.15,WOOD,-0.12,0,0,0,0,Math.PI/2);      /* flecha encaixada */
-          cone(g,0.045,0.16,STEEL,0.52,0,0,0,0,-Math.PI/2);
-          box(g,0.16,0.13,0.015,CYAN,-0.62,0,0);
-          box(g,0.16,0.015,0.13,CYAN,-0.62,0,0);
+          const nockedArrow=new THREE.Group();
+          cyl(nockedArrow,0.016,0.016,1.15,WOOD,-0.12,0,0,0,0,Math.PI/2);      /* flecha encaixada */
+          cone(nockedArrow,0.045,0.16,STEEL,0.52,0,0,0,0,-Math.PI/2);
+          box(nockedArrow,0.16,0.13,0.015,CYAN,-0.62,0,0);
+          box(nockedArrow,0.16,0.015,0.13,CYAN,-0.62,0,0);
+          g.add(nockedArrow);
+          const launchPoint=new THREE.Object3D();launchPoint.position.set(0.58,0,0);g.add(launchPoint);
+          g.userData.updateBowString=updateBowString;
+          g.userData.nockedArrow=nockedArrow;
+          g.userData.launchPoint=launchPoint;
           return g;
         }
 
@@ -2218,27 +2286,36 @@
         function buildGrimorio(){
           let g=new THREE.Group();
           let cover=M(0x4a2a6e,0.55,0.1), coverD=M(0x351d52,0.6,0.1);
+          let runeMat=CYAN.clone(), gemMat=VIOLET.clone();
           box(g,0.92,1.22,0.2,CREAM,0.05,0,0);                       /* páginas */
           for(let i=0;i<5;i++)box(g,0.94,0.018,0.21,M(0xd9c491,0.9,0),0.05,-0.44+i*0.22,0);
-          box(g,1.0,1.32,0.07,cover,0,0,0.14);                       /* capa da frente */
-          box(g,1.0,1.32,0.07,coverD,0,0,-0.14);
           cyl(g,0.13,0.13,1.32,coverD,-0.5,0,0);                     /* lombada */
+          // capa da frente e capa de trás com pivô na lombada para abrir durante a conjuração
+          const frontCoverPivot=new THREE.Group();frontCoverPivot.position.set(-0.5,0,0.14);g.add(frontCoverPivot);
+          box(frontCoverPivot,1.0,1.32,0.07,cover,0.5,0,0);          /* capa da frente */
           [[-0.42,0.58],[0.42,0.58],[-0.42,-0.58],[0.42,-0.58]].forEach(function(q){
-            box(g,0.16,0.16,0.05,GOLD,q[0],q[1],0.19,0,0,Math.PI/4); /* cantoneiras */
+            box(frontCoverPivot,0.16,0.16,0.05,GOLD,q[0]+0.5,q[1],0.05,0,0,Math.PI/4); /* cantoneiras */
           });
-          torus(g,0.27,0.022,GOLD,0,0.12,0.19);                      /* círculo de runa */
-          torus(g,0.19,0.014,CYAN,0,0.12,0.19);
+          torus(frontCoverPivot,0.27,0.022,GOLD,0.5,0.12,0.05);      /* círculo de runa */
+          torus(frontCoverPivot,0.19,0.014,runeMat,0.5,0.12,0.05);
           for(let j=0;j<8;j++){
             let a=j/8*Math.PI*2;
-            box(g,0.035,0.07,0.02,CYAN,Math.cos(a)*0.23,0.12+Math.sin(a)*0.23,0.19,0,0,a+Math.PI/2);
+            box(frontCoverPivot,0.035,0.07,0.02,runeMat,0.5+Math.cos(a)*0.23,0.12+Math.sin(a)*0.23,0.05,0,0,a+Math.PI/2);
           }
-          add(g,new THREE.OctahedronGeometry(0.11),VIOLET,0,0.12,0.22);
-          box(g,0.3,0.09,0.05,GOLD,0.28,-0.42,0.19);                 /* fecho */
+          add(frontCoverPivot,new THREE.OctahedronGeometry(0.11),gemMat,0.5,0.12,0.08);
+          box(frontCoverPivot,0.3,0.09,0.05,GOLD,0.78,-0.42,0.05);   /* fecho */
+
+          const backCoverPivot=new THREE.Group();backCoverPivot.position.set(-0.5,0,-0.14);g.add(backCoverPivot);
+          box(backCoverPivot,1.0,1.32,0.07,coverD,0.5,0,0);
           box(g,0.11,0.5,0.02,M(0xb02a3a,0.7,0),0.24,-0.78,0.05);    /* fita marcadora */
           tube(g,[[0.3,-0.62,0.1],[0.52,-0.9,0.16],[0.42,-1.12,0.1]],0.028,M(0x22242c,0.6,0.2),20); /* cabo USB */
           box(g,0.13,0.2,0.07,STEEL_D,0.42,-1.2,0.1,0,0,0.15);
           box(g,0.09,0.1,0.045,STEEL,0.44,-1.33,0.1,0,0,0.15);
           g.rotation.z=-0.06;
+          g.userData.frontCoverPivot=frontCoverPivot;
+          g.userData.backCoverPivot=backCoverPivot;
+          g.userData.runeMat=runeMat;
+          g.userData.gemMat=gemMat;
           return g;
         }
 
@@ -2311,19 +2388,54 @@
           geo.computeVertexNormals();
           return geo;
         }
+        function capeSegmentGeo(w,totalH,v0,v1,folds,flare){
+          let segH=totalH*(v1-v0);
+          let geo=new THREE.PlaneGeometry(w,segH,14,6);
+          let pos=geo.attributes.position;
+          for(let i=0;i<pos.count;i++){
+            let x=pos.getX(i), y=pos.getY(i);
+            let localV=(segH/2-y)/segH; // 0 topo do segmento → 1 base do segmento
+            let v=v0+(v1-v0)*localV;
+            let nx=x*(0.95+flare*v);
+            // cada segmento tem origem no próprio topo (y=0 → y=-segH) para dobrar sem abrir fresta
+            let ny=-localV*segH - Math.abs(x)*0.22*(1-v)*(1-v) + Math.abs(x)*0.22*(1-v0)*(1-v0);
+            let nz=Math.sin(x*folds)*0.1*v+Math.sin(v*5.2)*0.03*v-0.16*v*v - (-0.16*v0*v0);
+            pos.setXYZ(i,nx,ny,nz);
+          }
+          geo.computeVertexNormals();
+          return geo;
+        }
         function buildCapa(){
           let g=new THREE.Group();
           let navy=M(0x1d2f63,0.72,0.02,{side:THREE.DoubleSide});
           let lining=M(0x33509e,0.75,0.02,{side:THREE.DoubleSide});
-          let cloth=add(g,clothGeometry(1.05,1.95,7.5,0.38),navy,0,-0.28,0);
-          let inner=add(g,clothGeometry(0.95,1.85,7.5,0.38),lining,0,-0.3,-0.055);
-          inner.scale.set(0.96,0.98,1);
+          const totalH=1.95;
+          const splits=[[0,0.34],[0.34,0.68],[0.68,1.0]];
+          const capeSegs=[];
+          let parentSeg=g;
+          splits.forEach(function(pair,idx){
+            const v0=pair[0], v1=pair[1];
+            const seg=new THREE.Group();
+            seg.name='cape_seg_'+idx;
+            if(idx===0) seg.position.set(0,0.695,0);
+            else seg.position.set(0,-totalH*(splits[idx-1][1]-splits[idx-1][0]),-0.02);
+            parentSeg.add(seg);
+            add(seg,capeSegmentGeo(1.05,totalH,v0,v1,7.5,0.38),navy,0,0,0);
+            const inner=add(seg,capeSegmentGeo(0.95,totalH*0.97,v0,v1,7.5,0.38),lining,0,-0.01,-0.045);
+            inner.scale.set(0.96,0.98,1);
+            if(idx===2){
+              const yHem=-totalH*(v1-v0)+0.06;
+              tube(seg,[[-0.72,yHem+0.06,-0.1],[-0.35,yHem-0.06,-0.06],[0,yHem,-0.04],[0.35,yHem-0.06,-0.06],[0.72,yHem+0.06,-0.1]],0.028,GOLD,28); /* barra dourada */
+            }
+            capeSegs.push(seg);
+            parentSeg=seg;
+          });
           torus(g,0.32,0.085,navy,0,0.68,0.04,Math.PI/2.15,0,0,Math.PI); /* gola / capuz caído */
           sph(g,0.3,navy,0,0.72,-0.18,1.2,0.62,0.7);
           tube(g,[[-0.34,0.66,0.18],[0,0.5,0.3],[0.34,0.66,0.18]],0.022,GOLD,24); /* corrente */
           sph(g,0.085,GOLD,-0.36,0.66,0.16); sph(g,0.085,GOLD,0.36,0.66,0.16);
           add(g,new THREE.OctahedronGeometry(0.07),CYAN,0,0.47,0.32);
-          tube(g,[[-0.72,-1.18,-0.14],[-0.35,-1.3,-0.1],[0,-1.24,-0.08],[0.35,-1.3,-0.1],[0.72,-1.18,-0.14]],0.028,GOLD,32); /* barra dourada */
+          g.userData.capeSegs=capeSegs;
           return g;
         }
 
@@ -2377,10 +2489,11 @@
       fit('sword', armR.socket, 0.43, [0, -0.02, 0.01], [0.25, 0, 0], [0, 0.224, 0]);
       fit('staff', armR.socket, 0.68, [0, -0.05, 0.02], [0.12, 0, 0]);
       fit('bow', armL.socket, 0.5, [0, -0.01, 0.03], [0, 0, 0]);
-      fit('shield', armL.socket, 0.4, [-0.06, -0.05, 0.1], [0.15, -0.5, 0.1]);
-      fit('book', armL.socket, 0.28, [-0.03, -0.12, 0.1], [-0.5, -0.35, 0.15]);
-      fit('quiver', socketBack, 0.5, [0.1, 0.02, -0.05], [0, Math.PI, 0.42]);
+      const shieldMount = fit('shield', armL.socket, 0.4, [-0.06, -0.05, 0.1], [0.15, -0.5, 0.1]);
+      const bookMount = fit('book', armL.socket, 0.28, [-0.03, -0.12, 0.1], [-0.5, -0.35, 0.15]);
+      fit('quiver', socketBack, 0.5, [0.14, 0.04, -0.08], [0, Math.PI, 0.46]);
       const capeMesh = fit('cape', socketBack, 0.42, [0, -0.05, -0.04], [0, Math.PI, 0]);
+      const capeSegs = models.cape.userData.capeSegs || [];
       // As peças das mangas e ombreiras acompanham os braços no repouso.
       const fitClothing = (id, scale) => {
         const mount = fit(id, socketChest, scale, [0, -0.07, -0.16], [0, 0, 0]);
@@ -2391,7 +2504,7 @@
         for (const part of [...models[id].children]) {
           if (!part.isMesh) continue;
           const center = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3());
-          torso.worldToLocal(center);
+          chest.worldToLocal(center);
           if (Math.abs(center.x) > 0.19) {
             const sleeve = sleeves[center.x > 0 ? 0 : 1];
             sleeve.attach(part);
@@ -2406,6 +2519,9 @@
       wood.name = 'item_espada_madeira';
       const woodMaterial = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8 });
       wood.traverse(part => { if (part.isMesh) part.material = woodMaterial; });
+      const woodBase=new THREE.Object3D();woodBase.position.set(0,-0.18,0);wood.add(woodBase);
+      const woodTip=new THREE.Object3D();woodTip.position.set(0,1.48,0);wood.add(woodTip);
+      wood.userData.bladeBase=woodBase;wood.userData.bladeTip=woodTip;
       const woodMount = new THREE.Group();
       woodMount.position.set(0, -0.02, 0.01); woodMount.rotation.x = 0.25;
       wood.position.y = 0.224; woodMount.add(wood); armR.socket.add(woodMount);
@@ -2415,16 +2531,36 @@
       function resetPose(){
         hero.position.y=0.031;hero.rotation.y=0;
         hips.position.y=0.96;hips.rotation.set(0,0,0);
-        torso.rotation.set(0,0,0);headG.rotation.set(0,0,0);
+        waist.rotation.set(0,0,0);
+        torso.rotation.set(0,0,0);
+        chest.rotation.set(0,0,0);
+        neck.rotation.set(0,0,0);
+        headG.rotation.set(0,0,0);
+        armR.clavicle.rotation.set(0,0,0);armL.clavicle.rotation.set(0,0,0);
         armR.shoulder.rotation.set(0,0,0.14);armL.shoulder.rotation.set(0,0,-0.14);
         armR.elbow.rotation.set(-0.18,0,0);armL.elbow.rotation.set(-0.18,0,0);
+        armR.wrist.rotation.set(0,0,0);armL.wrist.rotation.set(0,0,0);
+        armR.fingers.rotation.set(0.35,0,0);armL.fingers.rotation.set(0.35,0,0);
+        armR.fingerTip.rotation.set(0.35,0,0);armL.fingerTip.rotation.set(0.35,0,0);
         legR.hip.rotation.set(0,0,0.03);legL.hip.rotation.set(0,0,-0.03);
         legR.knee.rotation.x=0.04;legL.knee.rotation.x=0.04;
-        legR.foot.rotation.x=-0.04;legL.foot.rotation.x=-0.04;
+        legR.ankle.rotation.set(-0.04,0,0);legL.ankle.rotation.set(-0.04,0,0);
+        legR.foot.rotation.set(0,0,0);legL.foot.rotation.set(0,0,0);
+        capeMesh.rotation.set(0,Math.PI,0);
+        for(const seg of capeSegs) seg.rotation.set(0,0,0);
+        bookMount.position.set(-0.03,-0.12,0.1);
+        bookMount.rotation.set(-0.5,-0.35,0.15);
+        shieldMount.position.set(-0.06,-0.05,0.1);
+        shieldMount.rotation.set(0.15,-0.5,0.1);
       }
 
       resetPose();
-      return { hero, torso, headG, hips, armR, armL, legR, legL, gear, resetPose, capeMesh };
+      return {
+        hero, hips, waist, torso, chest, neck, headG,
+        armR, armL, legR, legL,
+        gear, resetPose, capeMesh, capeSegs,
+        models, wood, bookMount, shieldMount
+      };
     };
     const playerRig = createPlayerModel();
     const player = new THREE.Group();
