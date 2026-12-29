@@ -199,3 +199,24 @@ A tela reutiliza o catálogo, os preços, o inventário e o save existentes.
 Comprar mantém o item na posse do jogador. Equipar e desequipar respeitam
 o bloqueio em combate. A venda exige item desequipado e retorna metade do
 preço. A simulação pausa enquanto a loja está aberta.
+
+## Protagonista oficial
+
+O jogador usa `assets/Protagonista.glb` como corpo único. O arquivo tem
+6.514.296 bytes, 67 ossos e altura original de 0,999512 m. A escala
+1,780870 normaliza a altura para 1,78 m, com a base alinhada a y=0 e frente +Z.
+Uma tela de carregamento impede iniciar antes de o modelo estar pronto.
+
+Os clipes `walk.001`, `run.001`, `look_around.001` e `fall.001` dirigem
+a locomoção e o repouso. `swim.001` não é usado. O rig procedural invisível
+continua fornecendo os gestos existentes de ataque e salto, sem alterar os
+instantes de acerto. O movimento de posição do quadril dos clipes é removido
+para preservar a física do jogo.
+
+Os sockets são criados nos ossos das mãos, peito, costas e cabeça. Os cabos
+foram alinhados às palmas do novo rig. Os offsets locais de repouso resultantes
+são espada e madeira (0,0099, -0,0345, -0,0083), cajado
+(0,0004, 0,0303, 0,0704), arco (0,0098, -0,0344, -0,0079) e escudo
+(-0,0727, -0,0635, -0,0256). O grimório foi movido para o lado esquerdo
+anatômico, com posição local (0,560, 0,400, 0,140) e inversão dos ângulos
+locais Y e Z. Os dedos flexionam sobre os cabos quando equipados.

@@ -942,9 +942,20 @@
       #item-detail { margin-top: 5px; padding: 5px; }
       #stats-detail { margin-top: 4px; line-height: 1.35; }
     }
+    #player-loading {
+      position: fixed; inset: 0; z-index: 10000; display: grid; place-content: center;
+      gap: 12px; text-align: center; background: #141830; color: #f5dfac;
+    }
+    #player-loading[hidden] { display: none; }
+    #player-loading button { justify-self: center; padding: 10px 18px; cursor: pointer; }
+    #player-loading button[hidden] { display: none; }
   </style>
 </head>
 <body>
+  <div id="player-loading" role="status" aria-live="polite">
+    <strong id="player-loading-text">Carregando personagem…</strong>
+    <button id="player-loading-retry" hidden>Tentar novamente</button>
+  </div>
   <canvas id="game-canvas"></canvas>
   <div id="world-labels"></div>
   <div id="toasts"></div>
@@ -2657,7 +2668,7 @@
       resetPose();
       return {
         hero, hips, waist, torso, chest, neck, headG,
-        armR, armL, legR, legL,
+        armR, armL, legR, legL, socketBack, socketChest, socketHead, grimorioFrame,
         gear, resetPose, capeMesh, capeSegs,
         models, wood,
         swordMount, woodMount, staffMount, bowMount, bookMount, shieldMount
@@ -2676,6 +2687,218 @@
       }
     };
     scene.add(player);
+
+    // O rig procedural permanece invisível como fonte dos gestos e encaixes já aprovados.
+    // O GLB é o único corpo renderizado. As animações do arquivo dirigem a locomoção.
+    let officialPlayer = null;
+    const playerLoading = document.getElementById('player-loading');
+    const playerLoadingText = document.getElementById('player-loading-text');
+    const playerLoadingRetry = document.getElementById('player-loading-retry');
+
+    const integrateOfficialPlayer = (gltf) => {
+      const modelRoot = new THREE.Group();
+      modelRoot.name = 'ProtagonistaOficial';
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      const height = bounds.max.y - bounds.min.y;
+      if (!Number.isFinite(height) || height <= 0) throw new Error('Altura inválida no GLB');
+      const scale = 1.78 / height;
+      modelRoot.scale.setScalar(scale);
+      modelRoot.position.y = -bounds.min.y * scale;
+      modelRoot.add(model);
+
+      const bones = new Map();
+      model.traverse((node) => {
+        if (node.isBone) bones.set(node.name, node);
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+      });
+      const required = ['Hips', 'Spine', 'Chest', 'UpperChest', 'Head',
+        'Right_UpperArm', 'Right_LowerArm', 'Right_Hand',
+        'Left_UpperArm', 'Left_LowerArm', 'Left_Hand',
+        'Right_UpperLeg', 'Right_LowerLeg', 'Right_Foot',
+        'Left_UpperLeg', 'Left_LowerLeg', 'Left_Foot'];
+      if (required.some((name) => !bones.has(name))) throw new Error('Rig do GLB incompatível');
+      player.add(modelRoot);
+      playerRig.resetPose();
+      player.updateMatrixWorld(true);
+
+      const qWorld = (node) => node.getWorldQuaternion(new THREE.Quaternion());
+      const pWorld = (node) => node.getWorldPosition(new THREE.Vector3());
+      const playerQ = qWorld(player);
+      const invPlayerQ = playerQ.clone().invert();
+      const inPlayerQ = (node) => invPlayerQ.clone().multiply(qWorld(node));
+      const pairs = [
+        [playerRig.hips, 'Hips'], [playerRig.waist, 'Spine'],
+        [playerRig.torso, 'Chest'], [playerRig.chest, 'UpperChest'],
+        [playerRig.neck, 'Neck'], [playerRig.headG, 'Head'],
+        [playerRig.armR.clavicle, 'Right_Shoulder'],
+        [playerRig.armR.shoulder, 'Right_UpperArm'],
+        [playerRig.armR.elbow, 'Right_LowerArm'], [playerRig.armR.wrist, 'Right_Hand'],
+        [playerRig.armL.clavicle, 'Left_Shoulder'],
+        [playerRig.armL.shoulder, 'Left_UpperArm'],
+        [playerRig.armL.elbow, 'Left_LowerArm'], [playerRig.armL.wrist, 'Left_Hand'],
+        [playerRig.legR.hip, 'Right_UpperLeg'], [playerRig.legR.knee, 'Right_LowerLeg'],
+        [playerRig.legR.ankle, 'Right_Foot'],
+        [playerRig.legL.hip, 'Left_UpperLeg'], [playerRig.legL.knee, 'Left_LowerLeg'],
+        [playerRig.legL.ankle, 'Left_Foot']
+      ].filter(([, name]) => bones.has(name)).map(([source, name]) => {
+        const target = bones.get(name);
+        return { source, target, inverseRest: inPlayerQ(source).invert(), targetRest: inPlayerQ(target),
+          base: target.quaternion.clone() };
+      });
+
+      // Cria sockets no rig do GLB, preservando os pivôs e a escala dos itens da vitrine.
+      const socket = (name, boneName, sourceFrame, sourceAnchor) => {
+        const bone = bones.get(boneName);
+        if (!bone) throw new Error('Socket ausente: ' + boneName);
+        const offset = pWorld(sourceFrame).sub(pWorld(sourceAnchor));
+        offset.x *= -1;
+        const position = pWorld(bone).add(offset);
+        const orientation = qWorld(sourceFrame);
+        const boneScale = bone.getWorldScale(new THREE.Vector3());
+        const frameScale = sourceFrame.getWorldScale(new THREE.Vector3()).divide(boneScale);
+        const frame = new THREE.Group();
+        frame.name = name;
+        frame.position.copy(bone.worldToLocal(position));
+        frame.quaternion.copy(qWorld(bone).invert().multiply(orientation));
+        frame.scale.copy(frameScale);
+        bone.add(frame);
+        return frame;
+      };
+      const handR = socket('socket_hand_r', 'Right_Hand', playerRig.armR.socket, playerRig.armR.hand);
+      const handL = socket('socket_hand_l', 'Left_Hand', playerRig.armL.socket, playerRig.armL.hand);
+      const back = socket('socket_back', 'UpperChest', playerRig.socketBack, playerRig.chest);
+      const chest = socket('socket_chest', 'UpperChest', playerRig.socketChest, playerRig.chest);
+      socket('socket_head', 'Head', playerRig.socketHead, playerRig.headG);
+      const book = socket('socket_book', 'Chest', playerRig.grimorioFrame, playerRig.torso);
+      const sleeveR = socket('socket_sleeve_r', 'Right_UpperArm', playerRig.armR.shoulder, playerRig.armR.shoulder);
+      const sleeveL = socket('socket_sleeve_l', 'Left_UpperArm', playerRig.armL.shoulder, playerRig.armL.shoulder);
+      handR.add(playerRig.swordMount, playerRig.woodMount, playerRig.staffMount, playerRig.bowMount);
+      handL.add(playerRig.shieldMount);
+      back.add(gear.quiver[0], gear.cape[0]);
+      chest.add(gear.armor[0], gear.jacket[0]);
+      book.add(playerRig.bookMount);
+      // O lado esquerdo anatômico do GLB é +X na vista frontal do jogador.
+      playerRig.bookMount.position.x *= -1;
+      playerRig.bookMount.rotation.y *= -1;
+      playerRig.bookMount.rotation.z *= -1;
+      playerRig.bookMount.userData.basePos.copy(playerRig.bookMount.position);
+      playerRig.bookMount.userData.baseRot.copy(playerRig.bookMount.rotation);
+      sleeveR.add(gear.armor[1], gear.jacket[1]);
+      sleeveL.add(gear.armor[2], gear.jacket[2]);
+
+      // Ajusta o centro de cada cabo à palma do novo rig em vez de reutilizar
+      // a posição absoluta da mão procedural, que tinha outras proporções.
+      const alignGrip = (frame, side, mount, item, gripPoint) => {
+        const wrist = bones.get(side + '_Hand');
+        const knuckles = bones.get(side + '_MiddleProximal');
+        const index = bones.get(side + '_IndexProximal');
+        const pinky = bones.get(side + '_PinkyProximal');
+        const direction = pWorld(knuckles).sub(pWorld(wrist));
+        const normal = direction.clone().cross(pWorld(pinky).sub(pWorld(index))).normalize();
+        if (normal.x * (side === 'Right' ? 1 : -1) < 0) normal.negate();
+        const palm = pWorld(wrist).addScaledVector(direction, 0.72).addScaledVector(normal, 0.018);
+        const localPalm = frame.worldToLocal(palm);
+        const localGrip = gripPoint.clone().multiply(item.scale).add(item.position).applyQuaternion(mount.quaternion);
+        mount.position.copy(localPalm.sub(localGrip));
+        mount.userData.basePos.copy(mount.position);
+      };
+      const point = (x, y, z) => new THREE.Vector3(x, y, z);
+      alignGrip(handR, 'Right', playerRig.swordMount, playerRig.models.sword, point(0, -0.52, 0));
+      alignGrip(handR, 'Right', playerRig.woodMount, playerRig.wood, point(0, -0.52, 0));
+      alignGrip(handR, 'Right', playerRig.staffMount, playerRig.models.staff, point(0, -0.15, 0));
+      alignGrip(handR, 'Right', playerRig.bowMount, playerRig.models.bow, point(0, 0, 0));
+      alignGrip(handL, 'Left', playerRig.shieldMount, playerRig.models.shield, point(0, 0.05, -0.16));
+      playerRig.hero.visible = false;
+
+      const mixer = new THREE.AnimationMixer(model);
+      const actions = new Map();
+      for (const clip of gltf.animations) {
+        // A posição do jogador continua sendo controlada pela física do jogo.
+        const localClip = clip.clone();
+        localClip.tracks = localClip.tracks.filter((track) => !/(^|\.)Hips\.position$/.test(track.name));
+        actions.set(clip.name, mixer.clipAction(localClip));
+      }
+      // Eixos de flexão calculados a partir da palma em repouso, no espaço de cada osso.
+      const grips = [];
+      for (const side of ['Right', 'Left']) {
+        const index = bones.get(side + '_IndexProximal');
+        const pinky = bones.get(side + '_PinkyProximal');
+        const middle = bones.get(side + '_MiddleIntermediate');
+        if (!index || !pinky || !middle) continue;
+        const width = pWorld(pinky).sub(pWorld(index));
+        const direction = pWorld(middle).sub(pWorld(bones.get(side + '_MiddleProximal'))).normalize();
+        const palm = direction.clone().cross(width).normalize();
+        if (palm.x * (side === 'Right' ? 1 : -1) < 0) palm.negate();
+        for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) {
+          const segments = ['Proximal', 'Intermediate', 'Distal', 'DistalEnd'];
+          for (let i = 0; i < 3; i++) {
+            const bone = bones.get(side + '_' + finger + segments[i]);
+            const child = bones.get(side + '_' + finger + segments[i + 1]);
+            if (!bone || !child) continue;
+            const axis = pWorld(child).sub(pWorld(bone)).normalize().cross(palm).normalize();
+            axis.applyQuaternion(qWorld(bone).invert());
+            grips.push({ bone, side, axis, angle: [0.65, 0.75, 0.45][i], base: bone.quaternion.clone() });
+          }
+        }
+      }
+      let current = null;
+      let overridden = false;
+      let gripping = false;
+      const gripRotation = new THREE.Quaternion();
+      const update = (dt, moving, running, onGround, attack) => {
+        if (gripping) {
+          for (const grip of grips) grip.bone.quaternion.copy(grip.base);
+          gripping = false;
+        }
+        if (overridden) {
+          for (const pair of pairs) pair.target.quaternion.copy(pair.base);
+          overridden = false;
+        }
+        const name = !onGround && jumpVelY <= 0 ? 'fall.001'
+          : moving ? (running ? 'run.001' : 'walk.001') : 'look_around.001';
+        const next = actions.get(name);
+        if (next && next !== current) {
+          next.reset().play();
+          if (name === 'look_around.001') next.timeScale = 0.55;
+          if (current) current.crossFadeTo(next, 0.18, false);
+          current = next;
+        }
+        mixer.update(dt);
+        const attackWeight = attack?.active
+          ? Math.min(1, attack.t / 0.065, (attack.duration - attack.t) / 0.09) : 0;
+        const weight = Math.max(0, !onGround && jumpVelY > 0 ? 1 : attackWeight);
+        if (weight > 0) {
+          const worldPlayerQ = qWorld(player);
+          const inversePlayerQ = worldPlayerQ.clone().invert();
+          // Retarget dos gestos existentes. O eixo lateral do rig antigo é invertido.
+          for (const pair of pairs) {
+            pair.base.copy(pair.target.quaternion);
+            const delta = inversePlayerQ.clone().multiply(qWorld(pair.source)).multiply(pair.inverseRest);
+            delta.set(delta.x, -delta.y, -delta.z, delta.w);
+            const desired = worldPlayerQ.clone().multiply(delta).multiply(pair.targetRest);
+            const parentQ = qWorld(pair.target.parent).invert();
+            const local = parentQ.multiply(desired);
+            pair.target.quaternion.slerp(local, weight);
+            pair.target.updateWorldMatrix(false, false);
+          }
+          overridden = true;
+        }
+        const rightGrip = gear.wood[0].visible || gear.sword[0].visible || gear.staff[0].visible || gear.bow[0].visible;
+        const leftGrip = gear.shield[0].visible || gear.bow[0].visible;
+        for (const grip of grips) {
+          if (!(grip.side === 'Right' ? rightGrip : leftGrip)) continue;
+          grip.base.copy(grip.bone.quaternion);
+          grip.bone.quaternion.multiply(gripRotation.setFromAxisAngle(grip.axis, grip.angle));
+          gripping = true;
+        }
+      };
+      return { root: modelRoot, update, scale, bones, mixer };
+    };
 
 
     // =========================================================================
@@ -5860,6 +6083,9 @@
         }
       }
 
+      const running = keys.has('shift') || (inputMode === 'touch' && Math.hypot(joyVec.x, joyVec.y) > 0.85);
+      officialPlayer?.update(simDt, isMoving, running, grounded, attackAnim);
+
       // Atualiza o rastro contínuo da espada sem criar novas geometrias
       if (showTrail) {
         const activeBlade = isWoodTrail ? wood : models.sword;
@@ -6391,8 +6617,24 @@
       renderer.render(scene, camera);
     };
 
-    startGame();
-    animate();
+    const bootPlayer = async () => {
+      playerLoading.hidden = false;
+      playerLoadingText.textContent = 'Carregando personagem…';
+      playerLoadingRetry.hidden = true;
+      try {
+        const gltf = await gltfLoader.loadAsync('./assets/Protagonista.glb');
+        officialPlayer = integrateOfficialPlayer(gltf);
+        startGame();
+        playerLoading.hidden = true;
+        animate();
+      } catch (error) {
+        console.error('Falha ao carregar o protagonista', error);
+        playerLoadingText.textContent = 'Não foi possível carregar o personagem.';
+        playerLoadingRetry.hidden = false;
+      }
+    };
+    playerLoadingRetry.addEventListener('click', bootPlayer);
+    bootPlayer();
   </script>
 </body>
 </html>
