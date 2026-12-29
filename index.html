@@ -827,9 +827,71 @@
     .point-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
     .point-row span { flex: 1; }
     .point-row button { min-width: 32px; min-height: 30px; }
-    #ov-shop { z-index: 42; }
-    #shop-select { width: 100%; padding: 8px; }
-    #shop-feedback { min-height: 1.3em; color: #fde68a; }
+    #ov-shop { z-index: 42; background: #26170fb0; backdrop-filter: none; }
+    .shop-paper {
+      position: relative; display: flex; flex-direction: column; gap: 9px;
+      width: min(860px, 100%); max-height: 94dvh; padding: 20px 20px 16px;
+      border-radius: 13px 9px 16px 10px; touch-action: pan-y;
+    }
+    .shop-header, .shop-footer, .shop-tabs { display: flex; align-items: center; gap: 8px; }
+    .shop-header h2 { flex: 1; margin: 0; font-size: clamp(20px, 4vw, 29px); }
+    #shop-gold { margin: 0; font-weight: 900; color: #70410e; white-space: nowrap; }
+    .shop-tabs { flex-wrap: wrap; }
+    .shop-tabs .bag-tab[aria-pressed="true"] { background: #fff0c2; border-color: #6c421f; }
+    .shop-content { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(200px, 1fr);
+      gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    #shop-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; align-content: start; }
+    .shop-item { min-width: 0; min-height: 91px; padding: 6px 3px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; font-size: 12px; text-align: center; }
+    .shop-item[aria-pressed="true"] { outline: 2px solid #25a94b; outline-offset: -2px; background: #f8dfa1; }
+    .shop-icon { display: block; width: 29px; height: 29px; flex: none;
+      background: linear-gradient(135deg, #f6cd71 0 48%, #ac6b25 49% 75%, #75411d 76%);
+      clip-path: polygon(50% 0, 94% 24%, 87% 77%, 50% 100%, 10% 76%, 5% 24%); }
+    .shop-icon[data-slot="weapon"] { background: linear-gradient(135deg, #cae1e6 0 48%, #678ba8 49% 75%, #405b75 76%); }
+    .shop-icon[data-slot="support"] { background: linear-gradient(135deg, #a0d18a 0 48%, #47925a 49% 75%, #28663d 76%); }
+    .shop-icon[data-id="staff"], .shop-icon[data-id="book"] { background: linear-gradient(135deg, #c9a8ff 0 48%, #8053b7 49% 75%, #503779 76%); }
+    .shop-icon[data-id="bow"], .shop-icon[data-id="quiver"] { clip-path: polygon(20% 0, 70% 0, 100% 50%, 70% 100%, 20% 100%, 50% 50%); }
+    .shop-icon[data-id="armor"], .shop-icon[data-id="jacket"] { clip-path: polygon(25% 0, 40% 12%, 60% 12%, 75% 0, 100% 25%, 78% 45%, 80% 100%, 20% 100%, 22% 45%, 0 25%); }
+    .shop-icon[data-id="cape"] { clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); background: linear-gradient(135deg, #7a9cd7 48%, #334d86 49%); }
+    .shop-icon[data-id="book"] { clip-path: polygon(8% 5%, 90% 0, 95% 90%, 15% 100%, 5% 85%); }
+    .shop-icon[data-id="sword"], .shop-icon[data-id="wood"] { clip-path: polygon(65% 0, 76% 6%, 47% 62%, 65% 73%, 58% 84%, 41% 75%, 26% 100%, 16% 94%, 30% 69%, 15% 58%, 22% 48%, 38% 57%); }
+    .shop-icon[data-id="staff"] { clip-path: polygon(40% 0, 80% 0, 100% 20%, 68% 40%, 38% 100%, 22% 94%, 50% 35%, 23% 20%); }
+    .shop-price, .shop-tag { font-size: 10px; font-weight: 850; }
+    .shop-price.short { color: #a52228; }
+    .shop-tag { color: #74431d; }
+    .shop-tag.equipped { color: #176e32; }
+    .shop-detail { border: 1px solid #b77a3c; border-radius: 9px; padding: 10px;
+      background: #ffedbd66; min-width: 0; align-self: start; font-size: 13px; }
+    .shop-detail h3 { margin: 0; font-size: 17px; }
+    .shop-detail p { margin: 5px 0; }
+    .shop-detail .shop-icon { float: left; width: 42px; height: 42px; margin: 0 8px 4px 0; }
+    #shop-compare { clear: both; font-size: 12px; line-height: 1.45; }
+    .shop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    #shop-feedback { margin: 0; min-height: 1.3em; font-size: 12px; font-weight: 750; color: #62401f; }
+    .shop-footer { flex-wrap: wrap; justify-content: space-between; border-top: 1px solid #b77a3c; padding-top: 5px; }
+    .shop-slot { font-size: 11px; font-weight: 750; }
+    #shop-starter { font-size: 11px; padding: 4px 8px; }
+    html:has(body.shop-open), body.shop-open { touch-action: pan-y; }
+    @media (max-width: 600px) {
+      .shop-paper { padding: 13px 10px; gap: 6px; }
+      .shop-content { display: flex; flex-direction: column; overflow: hidden; gap: 6px; }
+      .shop-content > section:first-child { min-height: 0; overflow-y: auto; }
+      .shop-detail { align-self: stretch; max-height: 42dvh; overflow-y: auto; flex: none; }
+      .shop-item { min-height: 65px; }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      #ov-shop { padding: 7px 14px; }
+      .shop-paper { padding: 10px 14px; gap: 4px; }
+      .shop-header h2 { font-size: 20px; }
+      .shop-item { min-height: 55px; padding: 2px; gap: 1px; font-size: 11px; }
+      .shop-icon { width: 19px; height: 19px; }
+      .shop-detail { padding: 8px; font-size: 12px; }
+      .shop-detail .shop-icon { width: 28px; height: 28px; }
+      .shop-detail h3 { font-size: 14px; }
+      .shop-detail p { margin: 3px 0; }
+      .shop-paper .bag-button, .shop-paper .bag-tab { padding: 4px 8px; font-size: 12px; min-height: 28px; }
+      #shop-compare, .shop-slot, #shop-feedback { font-size: 11px; }
+    }
     #arrival-veil { position: fixed; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; }
     #arrival-veil[hidden], #arrival-skip[hidden], #story-dialog[hidden] { display: none; }
     body.arrival #hud, body.arrival #touch-controls, body.arrival #pc-hints,
@@ -1006,15 +1068,39 @@
   </div>
 
   <div class="overlay" id="ov-shop">
-    <div class="card" role="dialog" aria-modal="true" aria-labelledby="shop-title">
-      <h2 id="shop-title">Loja da Vila</h2>
-      <p id="shop-gold"></p>
-      <select id="shop-select" aria-label="Item da loja"></select>
-      <p id="shop-compare"></p>
-      <button class="bag-button" id="shop-buy">Comprar</button>
-      <button class="bag-button" id="shop-sell">Vender</button>
+    <div class="shop-paper parchment" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <span class="scroll-roll top"></span><span class="scroll-roll bottom"></span>
+      <span class="scroll-leaf one"></span><span class="scroll-leaf two"></span>
+      <header class="shop-header">
+        <span class="wax-seal" aria-hidden="true"></span>
+        <h2 id="shop-title">Loja da Vila</h2>
+        <p id="shop-gold"></p>
+        <button class="bag-button" id="shop-close">Fechar</button>
+      </header>
+      <nav class="shop-tabs" aria-label="Filtrar itens da loja">
+        <button class="bag-tab" data-shop-filter="all" aria-pressed="true">Tudo</button>
+        <button class="bag-tab" data-shop-filter="weapon" aria-pressed="false">Arma</button>
+        <button class="bag-tab" data-shop-filter="support" aria-pressed="false">Apoio</button>
+        <button class="bag-tab" data-shop-filter="outfit" aria-pressed="false">Vestimenta</button>
+      </nav>
+      <div class="shop-content">
+        <section aria-label="Catálogo">
+          <div id="shop-grid"></div>
+          <button class="bag-button" id="shop-starter" hidden></button>
+        </section>
+        <section class="shop-detail" aria-live="polite">
+          <span class="shop-icon" id="shop-detail-icon" aria-hidden="true"></span>
+          <h3 id="shop-detail-name"></h3>
+          <p id="shop-detail-effect"></p>
+          <p id="shop-compare"></p>
+          <div class="shop-actions">
+            <button class="bag-button" id="shop-buy"></button>
+            <button class="bag-button" id="shop-sell"></button>
+          </div>
+        </section>
+      </div>
       <p id="shop-feedback" role="status"></p>
-      <button class="bag-button" id="shop-close">Fechar loja</button>
+      <footer class="shop-footer" id="shop-slots" aria-label="Equipamento atual"></footer>
     </div>
   </div>
 
@@ -4489,9 +4575,9 @@
       document.getElementById('item-name').textContent = item.name + (item.equipped ? ' · Equipado' : '');
       document.getElementById('item-effect').textContent = describeItem(item);
       const action = document.getElementById('item-action');
-      action.textContent = item.slot ? (item.equipped ? 'EQUIPADO' : 'EQUIPAR') : 'USAR';
+      action.textContent = item.slot ? (item.equipped ? 'DESEQUIPAR' : 'EQUIPAR') : 'USAR';
       action.hidden = !item.slot && !item.heal && !item.mana;
-      action.disabled = Boolean(item.equipped);
+      action.disabled = false;
     };
     let draftPoints = null;
     const renderPoints = () => {
@@ -4572,70 +4658,145 @@
         showToast('+' + heal + ' HP', '#86efac'); updateHud();
       }
     };
+    const setItemEquipped = (item, equipped) => {
+      if (!item?.slot || item.quantity <= 0) return 'Item indisponível.';
+      if (inCombat()) return 'Não é possível trocar equipamento em combate.';
+      if (equipped) inventory.filter(i => i.slot === item.slot).forEach(i => { i.equipped = i === item; });
+      else item.equipped = false;
+      const s = computePlayerStats();
+      state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
+      refreshPlayerKit(); updateHud();
+      return '';
+    };
     document.getElementById('item-action').onclick = () => {
       const item = inventory.find(i => i.id === selectedItem);
       if (!item) return;
       if (item.slot && item.quantity > 0) {
-        if (inCombat()) { showToast('Não é possível trocar equipamento em combate.', '#fda4af'); return; }
-        inventory.filter(i => i.slot === item.slot).forEach(i => { i.equipped = i === item; });
-        const s = computePlayerStats();
-        state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
-        refreshPlayerKit(); updateHud(); showToast(item.name + ' equipado.', '#86efac');
+        const wasEquipped = item.equipped;
+        const error = setItemEquipped(item, !wasEquipped);
+        if (error) { showToast(error, '#fda4af'); return; }
+        showToast(item.name + (wasEquipped ? ' desequipado.' : ' equipado.'), '#86efac');
       } else useInventoryItem(item.id);
       renderBag();
     };
-    const shopSelect = document.getElementById('shop-select');
+    let shopFilter = 'all', shopSelection = 'sword';
     const shopFeedback = (message) => { document.getElementById('shop-feedback').textContent = message; };
+    const shopIcon = (item, element = document.createElement('span')) => {
+      element.className = 'shop-icon';
+      element.dataset.id = item.id; element.dataset.slot = item.slot;
+      element.setAttribute('aria-hidden', 'true');
+      return element;
+    };
     const renderShop = () => {
-      const item = inventory.find(i => i.id === shopSelect.value);
+      const catalog = ITEM_CATALOG.filter(i => i.id !== 'wood' && (shopFilter === 'all' || i.slot === shopFilter));
+      const item = inventory.find(i => i.id === shopSelection);
+      const grid = document.getElementById('shop-grid');
+      const restoreFocus = grid.contains(document.activeElement);
+      grid.replaceChildren();
+      for (const def of catalog) {
+        const owned = inventory.find(i => i.id === def.id);
+        const button = document.createElement('button');
+        button.className = 'bag-item shop-item'; button.dataset.shopItem = def.id;
+        button.setAttribute('aria-pressed', String(def.id === shopSelection));
+        const name = document.createElement('strong'); name.textContent = def.name;
+        const price = document.createElement('span');
+        price.className = 'shop-price' + (!owned.quantity && state.gold < def.price ? ' short' : '');
+        price.textContent = def.price + 'g';
+        button.append(shopIcon(def), name, price);
+        if (owned.equipped || owned.quantity) {
+          const tag = document.createElement('span');
+          tag.className = 'shop-tag' + (owned.equipped ? ' equipped' : '');
+          tag.textContent = owned.equipped ? 'EQUIPADO' : 'SEU';
+          button.appendChild(tag);
+        }
+        button.onclick = () => { shopSelection = def.id; shopFeedback(''); renderShop(); };
+        grid.appendChild(button);
+      }
+      if (restoreFocus) grid.querySelector('[data-shop-item="' + shopSelection + '"]')?.focus({ preventScroll: true });
+      document.querySelectorAll('[data-shop-filter]').forEach(b =>
+        b.setAttribute('aria-pressed', String(b.dataset.shopFilter === shopFilter)));
+      const starter = inventory.find(i => i.id === 'wood');
+      const starterButton = document.getElementById('shop-starter');
+      starterButton.hidden = !(!starter.equipped && (shopFilter === 'all' || shopFilter === 'weapon'));
+      starterButton.textContent = 'Item inicial · ' + starter.name;
+      starterButton.onclick = () => { shopSelection = starter.id; shopFeedback(''); renderShop(); };
       if (!item) return;
+      shopIcon(item, document.getElementById('shop-detail-icon'));
+      document.getElementById('shop-gold').textContent = 'Ouro · ' + state.gold + 'g';
+      const slots = document.getElementById('shop-slots');
+      slots.replaceChildren();
+      for (const slot of ['weapon', 'support', 'outfit']) {
+        const label = document.createElement('span');
+        label.className = 'shop-slot';
+        label.textContent = slotNames[slot] + ' · ' + (equippedItem(slot)?.name || 'Vazio');
+        slots.appendChild(label);
+      }
+      document.getElementById('shop-detail-name').textContent = item.name;
+      document.getElementById('shop-detail-effect').textContent = describeItem(item);
       const current = equippedItem(item.slot);
-      const hypothetical = inventory.map(i => i.slot === item.slot ? { ...i, equipped: i.id === item.id, quantity: i.id === item.id ? 1 : i.quantity } : i);
+      const hypothetical = inventory.map(i => i.slot === item.slot ?
+        { ...i, equipped: i.id === item.id, quantity: i.id === item.id ? 1 : i.quantity } : i);
       const before = computePlayerStats(), after = computePlayerStats(state.points, hypothetical);
+      const format = (key, value) => key === 'attackSpeed' || key === 'specialPower' ?
+        Math.round(value * 100) + '%' : key === 'crit' ? value + '%' : String(value);
       const changes = ['maxHP', 'maxMP', 'atk', 'matk', 'def', 'crit', 'spd', 'attackSpeed', 'specialPower']
-        .filter(k => after[k] !== before[k]).map(k => statNames[k] + ' ' + (after[k] > before[k] ? '+' : '') +
-          (k === 'attackSpeed' || k === 'specialPower' ? Math.round((after[k] - before[k]) * 100) + '%' : after[k] - before[k]));
-      document.getElementById('shop-gold').textContent = 'Ouro: ' + state.gold + 'g · Preço: ' + item.price + 'g';
-      document.getElementById('shop-compare').textContent = describeItem(item) + ' · Comparação com ' +
-        (current?.name || 'slot vazio') + ': ' + (changes.join(' · ') || 'sem diferença nos atributos') +
-        (item.quantity ? ' · Em posse' : '');
-      document.getElementById('shop-buy').disabled = item.quantity > 0;
-      document.getElementById('shop-sell').disabled = item.quantity <= 0;
-      document.getElementById('shop-sell').textContent = 'Vender (' + Math.floor(item.price / 2) + 'g)';
+        .filter(k => before[k] !== after[k])
+        .map(k => statNames[k] + ' ' + format(k, before[k]) + ' → ' + format(k, after[k]));
+      document.getElementById('shop-compare').textContent = 'Slot: ' + slotNames[item.slot] +
+        ' · Comparação com ' + (current?.name || 'slot vazio') + ' · ' +
+        (changes.join(' · ') || 'Sem diferença nos atributos') + ' · Preço: ' + item.price + 'g';
+      const buy = document.getElementById('shop-buy'), sell = document.getElementById('shop-sell');
+      buy.textContent = item.equipped ? 'EQUIPADO' : item.quantity ? 'EQUIPAR' :
+        state.gold < item.price ? 'OURO INSUFICIENTE' : 'COMPRAR · ' + item.price + 'g';
+      buy.disabled = Boolean(item.equipped || (!item.quantity && state.gold < item.price));
+      sell.hidden = !item.quantity; sell.disabled = Boolean(item.equipped);
+      sell.textContent = 'VENDER · ' + Math.floor(item.price / 2) + 'g';
+      sell.title = item.equipped ? 'Desequipe o item antes de vender.' : '';
     };
     const openShop = () => {
-      shopSelect.replaceChildren();
-      for (const item of ITEM_CATALOG) {
-        const option = document.createElement('option');
-        option.value = item.id; option.textContent = item.name + ' · ' + item.price + 'g';
-        shopSelect.appendChild(option);
-      }
-      state.shopOpen = true;
+      closeNpcDialog(); releaseMouse(); keys.clear(); resetJoystick();
+      state.shopOpen = true; state.modalOpen = true;
+      document.body.classList.add('shop-open');
+      shopFilter = 'all'; shopSelection = 'sword';
       document.getElementById('ov-shop').classList.add('visible');
       shopFeedback(''); renderShop();
+      document.getElementById('shop-close').focus({ preventScroll: true });
     };
     const closeShop = () => {
-      state.shopOpen = false;
+      state.shopOpen = false; state.modalOpen = false;
+      document.body.classList.remove('shop-open');
       document.getElementById('ov-shop').classList.remove('visible');
+      showPcHints();
     };
-    shopSelect.onchange = () => { shopFeedback(''); renderShop(); };
+    document.querySelectorAll('[data-shop-filter]').forEach(button => {
+      button.onclick = () => {
+        shopFilter = button.dataset.shopFilter;
+        shopSelection = ITEM_CATALOG.find(i => i.id !== 'wood' && (shopFilter === 'all' || i.slot === shopFilter)).id;
+        shopFeedback(''); renderShop();
+      };
+    });
     document.getElementById('shop-buy').onclick = () => {
-      const item = inventory.find(i => i.id === shopSelect.value);
-      if (!item || item.quantity) return;
-      if (state.gold < item.price) { shopFeedback('Ouro insuficiente.'); return; }
-      state.gold -= item.price; item.quantity = 1;
-      if (item.slot === 'weapon' && !state.questBoughtWeapons.includes(item.id)) state.questBoughtWeapons.push(item.id);
-      updateHud(); shopFeedback('Comprou ' + item.name + '. Equipe na mochila.'); renderShop();
+      const item = inventory.find(i => i.id === shopSelection);
+      if (!item || item.equipped) return;
+      if (item.quantity) {
+        const error = setItemEquipped(item, true);
+        if (error) { shopFeedback(error); return; }
+        shopFeedback(item.name + ' equipado.');
+      } else {
+        if (state.gold < item.price) { shopFeedback('Ouro insuficiente.'); return; }
+        state.gold -= item.price; item.quantity = 1;
+        if (item.slot === 'weapon' && !state.questBoughtWeapons.includes(item.id)) state.questBoughtWeapons.push(item.id);
+        updateHud(); shopFeedback('Comprou ' + item.name + '.');
+      }
+      renderShop();
     };
     document.getElementById('shop-sell').onclick = () => {
-      const item = inventory.find(i => i.id === shopSelect.value);
-      if (!item || !item.quantity) return;
-      if (item.equipped && inCombat()) { shopFeedback('Não é possível vender equipamento em combate.'); return; }
-      state.gold += Math.floor(item.price / 2); item.quantity = 0; item.equipped = false;
-      refreshPlayerKit();
-      const s = computePlayerStats();
-      state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
-      updateHud(); shopFeedback('Vendeu ' + item.name + '.'); renderShop();
+      const item = inventory.find(i => i.id === shopSelection);
+      if (!item || !item.quantity || item.equipped) return;
+      state.gold += Math.floor(item.price / 2); item.quantity = 0;
+      const soldName = item.name;
+      if (item.id === 'wood') shopSelection = ITEM_CATALOG.find(i => i.id === 'sword').id;
+      updateHud(); shopFeedback('Vendeu ' + soldName + '.'); renderShop();
     };
     document.getElementById('shop-close').onclick = closeShop;
     document.querySelectorAll('[data-quick]').forEach((button) => {
@@ -5233,7 +5394,7 @@
         return;
       }
       if (state.mode !== 'playing') return;
-      if (state.bagOpen) return;
+      if (state.bagOpen || state.shopOpen) return;
       fpsFrames++;
       fpsAccum += dt;
       if (fpsAccum >= 1.0) {

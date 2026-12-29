@@ -175,3 +175,15 @@ gestos, tempos relativos e poses:
 Dano, recarga, alcance, custo de MP, loja, mapa, controles e save permaneceram
 intactos; o acerto de gameplay continua no mesmo instante de `pendingAttack.timer`
 (`0.16s` cajado, `0.12s` espada/arco/desarmado).
+
+## HUD da Loja da Vila
+
+A loja usa o pergaminho facetado Quaternius aprovado pelo Renan, com rolos,
+folhas e selo em CSS. A grade filtra os nove itens da vitrine por slot.
+O detalhe compara os atributos com o equipamento atual e o rodapé mostra
+os três slots. A espada inicial pode ser selecionada separadamente para venda.
+
+A tela reutiliza o catálogo, os preços, o inventário e o save existentes.
+Comprar mantém o item na posse do jogador. Equipar e desequipar respeitam
+o bloqueio em combate. A venda exige item desequipado e retorna metade do
+preço. A simulação pausa enquanto a loja está aberta.
