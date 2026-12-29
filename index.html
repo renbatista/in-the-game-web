@@ -1304,21 +1304,30 @@
     const getXpToNext = (lv) => (lv >= MAX_LEVEL ? 0 : 40 + (lv - 1) * 35);
 
     const computeEnemyStats = (kind, playerLevel) => {
-      const tier = Math.max(0, Math.min(3, Math.floor((playerLevel - 1) / 3)));
-      const displayLv = tier === 3 ? MAX_LEVEL : tier * 3 + 1;
-      const hpMult = 1 + tier * 0.45;
-      const dmgMult = 1 + tier * 0.35;
-      const rewMult = 1 + tier * 0.4;
-      if (kind === 'slime') {
-        return { name: 'Slime', lv: displayLv, maxHP: Math.round(42 * hpMult), atk: Math.round(9 * dmgMult), def: 2 + tier * 2, xp: Math.round(22 * rewMult), gold: Math.round(10 * rewMult), speed: 2.3, range: 1.9, aggro: 10 };
+      const bases = {
+        slime: { name: 'Slime', offset: -1, hp: 42, atk: 9, def: 2, xp: 22, gold: 10, speed: 2.3, range: 1.9, aggro: 10 },
+        goblin: { name: 'Goblin', offset: 0, hp: 68, atk: 14, def: 4, xp: 35, gold: 18, speed: 3.1, range: 2.1, aggro: 11 },
+        demon: { name: 'Demônio', offset: 1, hp: 60, atk: 16, def: 3, xp: 42, gold: 22, speed: 3.6, range: 2.3, aggro: 12 },
+        troll: { name: 'Troll (Chefe)', offset: 2, hp: 520, atk: 42, def: 14, xp: 260, gold: 180, speed: 3.3, range: 3.2, aggro: 13 }
+      };
+      const b = bases[kind];
+      const lv = Math.max(kind === 'troll' ? 10 : 1, playerLevel + b.offset);
+      const n = lv - (kind === 'troll' ? 10 : 1);
+      const scale = (value, growth) => Math.round(value * (1 + n * growth));
+      return { name: b.name, lv, maxHP: scale(b.hp, 0.12), atk: scale(b.atk, 0.075),
+        def: scale(b.def, 0.08), xp: scale(b.xp, 0.08), gold: scale(b.gold, 0.08),
+        speed: b.speed, range: b.range, aggro: b.aggro };
+    };
+
+    const refreshLivingEnemies = () => {
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const ratio = e.hp / e.stats.maxHP;
+        e.stats = computeEnemyStats(e.kind, state.level);
+        e.hp = Math.max(1, Math.round(ratio * e.stats.maxHP));
+        e.uiEl.querySelector('.enemy-bar-name').textContent = `${e.stats.name} Nv ${e.stats.lv}`;
+        e.uiEl.querySelector('.enemy-bar-fill').style.width = `${100 * e.hp / e.stats.maxHP}%`;
       }
-      if (kind === 'goblin') {
-        return { name: 'Goblin', lv: displayLv, maxHP: Math.round(68 * hpMult), atk: Math.round(14 * dmgMult), def: 4 + tier * 2, xp: Math.round(35 * rewMult), gold: Math.round(18 * rewMult), speed: 3.1, range: 2.1, aggro: 11 };
-      }
-      if (kind === 'demon') {
-        return { name: 'Demônio', lv: displayLv, maxHP: Math.round(60 * hpMult), atk: Math.round(16 * dmgMult), def: 3 + tier * 2, xp: Math.round(42 * rewMult), gold: Math.round(22 * rewMult), speed: 3.6, range: 2.3, aggro: 12 };
-      }
-      return { name: 'Troll (Chefe)', lv: 10, maxHP: 520, atk: 42, def: 14, xp: 260, gold: 180, speed: 3.3, range: 3.2, aggro: 13 };
     };
 
     const getQuestText = () => {
@@ -3269,7 +3278,7 @@
     const createEnemy = (kind, zone, x, z) => {
       const parent = zone === 'boss' ? bossGroup : villageGroup;
       const g = new THREE.Group();
-      g.position.set(x, 0, z);
+      g.position.set(x, zone === 'overworld' ? heightAt(x, z) : 0, z);
       // Agrupa a malha procedural separada para poder escondê-la quando o GLB carregar
       const fallbackGroup = new THREE.Group();
       g.add(fallbackGroup);
@@ -3410,22 +3419,38 @@
       return enemy;
     };
 
-    // Inimigos espalhados pelas campinas da floresta aberta (~186u) e pelo desvio Sudoeste
-    createEnemy('slime', 'overworld', -7, -52);
-    createEnemy('slime', 'overworld', 7, -64);
-    createEnemy('slime', 'overworld', 24, -78);
-    createEnemy('slime', 'overworld', -24, -94);
-    createEnemy('goblin', 'overworld', -2, -116);
-    createEnemy('goblin', 'overworld', 26, -144);
-    createEnemy('goblin', 'overworld', -28, -158);
-    createEnemy('goblin', 'overworld', -34, -162);
-    createEnemy('demon', 'overworld', -4, -178);
-    createEnemy('demon', 'overworld', 6, -200);
-    createEnemy('demon', 'overworld', 0, -210);
-
-    // Guardas da Caverna fechada (curva Leste + corredor Norte) + Troll Chefe na Arena (0, 27)
+    // Grupos afastados da estrada, das construções e dos troncos.
+    const spawnGroups = [
+      ['slime', -8, -49, 3], ['slime', 8, -60, 3], ['slime', -10, -73, 3],
+      ['goblin', 11, -94, 2], ['goblin', -12, -108, 1], ['goblin', 10, -119, 2],
+      ['goblin', -13, -133, 1], ['goblin', 12, -151, 2],
+      ['demon', -12, -177, 2], ['demon', 10, -207, 2],
+      // Um grupo em cada ramo lateral
+      ['slime', 24, -76, 3], ['goblin', -29, -95, 3],
+      ['demon', 27, -146, 3], ['goblin', -29, -159, 3], ['demon', -25, -201, 3]
+    ];
+    for (const [kind, gx, gz, count] of spawnGroups) {
+      for (let i = 0; i < count; i++) {
+        const angle = i * Math.PI * 2 / count;
+        const tx = gx + Math.cos(angle) * 1.8, tz = gz + Math.sin(angle) * 1.8;
+        let spot = null;
+        for (let k = 0; k < 160; k++) {
+          const r = k === 0 ? 0 : 0.48 * Math.sqrt(k);
+          const a = k * 2.399963;
+          const x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r;
+          if (distToTrails(x, z) < 2.9 || z > -42 || z < -214 || Math.abs(x) > 54) continue;
+          if (overworldColliders.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1.1)) continue;
+          if (enemies.some(e => Math.hypot(x - e.homeX, z - e.homeZ) < 1.65)) continue;
+          spot = { x, z }; break;
+        }
+        if (!spot) throw new Error('Não foi possível posicionar o grupo de inimigos.');
+        createEnemy(kind, 'overworld', spot.x, spot.z);
+      }
+    }
+    createEnemy('goblin', 'boss', -2, -32);
     createEnemy('goblin', 'boss', 10, -20);
-    createEnemy('demon', 'boss', 10, -3);
+    createEnemy('demon', 'boss', 11, -12);
+    createEnemy('demon', 'boss', 7, -2.5);
     createEnemy('troll', 'boss', 0, 29);
 
     // Modelos 3D riggados dos 4 inimigos (carregados uma vez e clonados por SkeletonUtils)
@@ -3777,6 +3802,7 @@
         state.trollKilled = 1;
         showToast('TROLL DERROTADO! Volte à Vila!', '#fde047');
       }
+        const previousLevel = state.level;
       updateHud();
     };
 
@@ -3788,6 +3814,10 @@
       state.hp = Math.min(s.maxHP, state.hp + heal);
       spawnBurst(player.position.x, 1.2, player.position.z, 0x4ade80);
       showToast(`+${heal} HP`, '#86efac');
+        if (state.level !== previousLevel) {
+          refreshLivingEnemies();
+          showToast('Os monstros ficaram mais fortes!', '#fda4af');
+        }
       updateHud();
     };
 
@@ -4093,7 +4123,7 @@
         enemy.telegraph.visible = false;
         enemy.group.scale.set(1, 1, 1);
         enemy.group.rotation.x = 0;
-        enemy.respawnTimer = enemy.kind === 'troll' ? 999999 : 12;
+        enemy.respawnTimer = enemy.kind === 'troll' ? Infinity : 60;
         enemy.group.visible = false;
         enemy.uiEl.style.display = 'none';
         addXpAndGold(enemy.stats.xp, enemy.stats.gold);
@@ -4653,12 +4683,13 @@
 
       // IA inimigos + barras projetadas
       for (const e of enemies) {
-        if (e.zone !== state.zone) { e.uiEl.style.display = 'none'; continue; }
         if (e.dead) {
           e.uiEl.style.display = 'none';
           if (e.kind !== 'troll') {
             e.respawnTimer -= simDt;
-            if (e.respawnTimer <= 0) {
+            const nearSpawn = e.zone === state.zone &&
+              Math.hypot(player.position.x - e.homeX, player.position.z - e.homeZ) <= 35;
+            if (e.respawnTimer <= 0 && !nearSpawn) {
               e.stats = computeEnemyStats(e.kind, state.level);
               e.hp = e.stats.maxHP; e.dead = false;
               e.kbVx = 0; e.kbVz = 0; e.hitFlashTimer = 0;
@@ -4666,7 +4697,8 @@
               e.telegraph.visible = false;
               e.group.scale.set(1, 1, 1);
               e.group.rotation.x = 0;
-              e.group.position.set(e.homeX, 0, e.homeZ);
+              e.leashing = false;
+              e.group.position.set(e.homeX, e.zone === 'overworld' ? heightAt(e.homeX, e.homeZ) : 0, e.homeZ);
               e.group.visible = true;
               if (e.glb) playEnemyAction(e, 'Idle', 0.05);
             }
@@ -4755,6 +4787,11 @@
               // Onda de choque no chão do golpe pesado do chefe Troll
               const waveGeo = new THREE.RingGeometry(0.6, e.stats.range * 1.25, 28);
               const waveMat = new THREE.MeshBasicMaterial({ color: 0x7ee8ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+        if (e.zone !== state.zone ||
+          Math.hypot(player.position.x - e.group.position.x, player.position.z - e.group.position.z) > 45) {
+          e.uiEl.style.display = 'none';
+          continue;
+        }
               const wave = new THREE.Mesh(waveGeo, waveMat);
               wave.rotation.x = -Math.PI / 2;
               wave.position.set(e.group.position.x, 0.14, e.group.position.z);
@@ -4802,11 +4839,20 @@
             if (!e.glb) {
               e.group.rotation.x = 0;
               if (e.kind === 'goblin') { e.parts.club.rotation.x = 0.65; e.parts.torso.rotation.z = 0; }
+        const homeDistance = Math.hypot(e.group.position.x - e.homeX, e.group.position.z - e.homeZ);
+        if (homeDistance > 22) {
+          e.leashing = true;
+          e.windupTimer = 0;
+          e.strikeTimer = 0;
+          e.telegraph.visible = false;
+        } else if (homeDistance < 0.5) {
+          e.leashing = false;
+        }
               if (e.kind === 'troll') { e.parts.armL.rotation.x = 0; e.parts.armR.rotation.x = 0; }
             }
           }
         // Estado 3: perseguição / retorno à base
-        } else if (!state.modalOpen && dist <= e.stats.aggro) {
+        } else if (!e.leashing && !state.modalOpen && dist <= e.stats.aggro) {
           e.telegraph.visible = false;
           e.group.rotation.y = Math.atan2(dx, dz);
           if (dist > e.stats.range) {
