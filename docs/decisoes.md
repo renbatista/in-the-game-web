@@ -141,3 +141,37 @@ a movimentação. A troca de equipamento atualiza a aparência imediatamente.
 O modelo usa articulações procedurais para repouso, caminhada, corrida e salto.
 As animações específicas de ataque por arma continuam pendentes. O gesto
 genérico existente foi mantido, assim como o momento de aplicação do dano.
+
+## Rig ampliado e animações por arma
+
+Em 29/12/2026 o rig procedural do jogador foi ampliado em `index.html`, mantendo
+o visual aprovado (base preto, sem óculos, ~1,78 m) e os mesmos nomes de encaixe
+(`socket_hand_r`, `socket_hand_l`, `socket_back`, `socket_chest`, `socket_head`).
+As novas juntas incluem: coluna em 3 segmentos (`waist`, `torso`, `chest`) +
+`neck` e `head`; `clavicle`, `shoulder`, `elbow`, `wrist`, `hand` e dedos
+agrupados em 2 falanges (`fingers`, `fingerTip`) para fechar o punho no cabo;
+`hip`, `knee`, `ankle` e `foot` em cada perna; e capa segmentada em 3 faixas
+articuladas com balanço atrasado (*follow-through*).
+
+As animações visuais foram refinadas usando a tela de teste "Personagem Novo 3D"
+(`personagem-novo-3d.html`, mantida fora do repositório) como referência de
+gestos, tempos relativos e poses:
+
+- **Espada Tech / Espada de Madeira:** guarda alta, passo curto à frente, corte
+  diagonal com torção de coluna e rastro contínuo da lâmina (mais discreto na de
+  madeira). Especial faz giro curto em área (≤ 1 volta) com a capa acompanhando.
+- **Cajado Tech:** pés firmes e torção sutil de tronco (sem girar o personagem
+  inteiro), cristal carregando brilho, orbe saindo da ponta do cajado e grimório
+  flutuando/abrindo ao lado quando equipado. Especial ergue o cajado e cria pilar
+  de luz vertical na área do alvo.
+- **Arco Tech:** arco vertical na mão esquerda, mão direita puxa a corda até o
+  rosto com cotovelo alto, mira breve e solta com vibração amortecida da corda e
+  flecha saindo da ponta. Especial executa rajada rápida de 3 flechas com 2
+  flechas extras puramente visuais (sem dano extra).
+- **Apoio e locomoção:** escudo ergue e firma no corte e na guarda ativa; andar e
+  correr usam contra-balanço de braços, torção de coluna e tornozelos; pulo, queda
+  e pouso têm flexão amortecida de joelhos; repouso tem respiração e micro-movimento.
+
+Dano, recarga, alcance, custo de MP, loja, mapa, controles e save permaneceram
+intactos; o acerto de gameplay continua no mesmo instante de `pendingAttack.timer`
+(`0.16s` cajado, `0.12s` espada/arco/desarmado).
