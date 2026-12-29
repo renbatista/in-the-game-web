@@ -2963,6 +2963,161 @@
     };
     buildGrass();
 
+    // --- Estrada de terra com pedras + pedras no chão (pedido do Renan) ---
+    // Faixa contínua de terra batida sobre o caminho jogável: ruas da vila
+    // em volta da praça -> rua do portal -> margem da ponte -> trilha
+    // principal e os cinco ramos até a boca da caverna. Borda ondulada,
+    // cor por vértice e relevo acompanhando o terreno (sem retângulo chapado).
+    const ROAD_PATHS = [
+      { pts: [[0, 20], [0, -23.4]], w: 4.6 },              // rua principal da vila até a ponte
+      { pts: [[-15, 2], [15, 2]], w: 4.2 },                // rua leste-oeste da praça
+      { pts: [[-15, 14], [15, 14]], w: 3.8 },              // rua das casas do norte
+      { pts: [[-16, -11.5], [16, -11.5]], w: 3.8 },        // rua das casas do sul
+      { pts: [[-13.5, 14], [-13.5, -11.5]], w: 3.8 },      // rua oeste
+      { pts: [[13.5, 14], [13.5, -11.5]], w: 3.8 },        // rua leste
+      { pts: [[0, -38.4], ...MAIN_TRAIL.slice(1)], w: 4.0 }, // trilha principal da floresta
+      ...BRANCH_TRAILS.map((pts) => ({ pts, w: 3.2 }))     // cinco ramos
+    ];
+    const distToRoads = (x, z) => {
+      let best = Infinity;
+      for (const { pts } of ROAD_PATHS) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const d = distToSeg(x, z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+          if (d < best) best = d;
+        }
+      }
+      return best;
+    };
+    // Amostra pontos ao longo de uma polilinha (posição + direção)
+    const samplePath = (pts, step) => {
+      const out = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const n = Math.max(1, Math.round(len / step));
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / len, dz: (bz - az) / len });
+        }
+      }
+      const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+      const len = Math.hypot(last[0] - prev[0], last[1] - prev[1]) || 1;
+      out.push({ x: last[0], z: last[1], dx: (last[0] - prev[0]) / len, dz: (last[1] - prev[1]) / len });
+      return out;
+    };
+    const buildDirtRoads = () => {
+      const positions = [], colors = [], indices = [];
+      const cA = new THREE.Color(0xb98a56), cB = new THREE.Color(0xd2a96e);
+      const cEdge = new THREE.Color(0x9a7448), col = new THREE.Color();
+      let base = 0;
+      for (const { pts, w } of ROAD_PATHS) {
+        const samples = samplePath(pts, 1.15);
+        samples.forEach((s, i) => {
+          const px = -s.dz, pz = s.dx; // perpendicular
+          // Largura ondulando ao longo do caminho: borda irregular de terra
+          const wob = 1 + Math.sin(i * 0.85 + s.x * 0.4) * 0.10 + Math.sin(i * 0.31) * 0.08;
+          const half = (w / 2) * wob;
+          const tone = 0.5 + 0.5 * Math.sin(s.x * 1.35 + s.z * 1.9);
+          // Três vértices por amostra: bordas mais escuras, centro levemente coroado
+          const verts = [
+            [s.x - px * half, s.z - pz * half, 0.030, cEdge],
+            [s.x, s.z, 0.055, null],
+            [s.x + px * half, s.z + pz * half, 0.030, cEdge]
+          ];
+          for (const [vx, vz, lift, fixed] of verts) {
+            positions.push(vx, terrainHeightAt(vx, vz) + lift, vz);
+            col.copy(fixed || cA).lerp(cB, fixed ? tone * 0.35 : tone);
+            colors.push(col.r, col.g, col.b);
+          }
+          if (i > 0) {
+            const a = base + (i - 1) * 3, b = base + i * 3;
+            indices.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+          }
+        });
+        base += samples.length * 3;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const road = new THREE.Mesh(geo, new THREE.MeshToonMaterial({
+        vertexColors: true, gradientMap: toonGradient,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      }));
+      road.receiveShadow = true;
+      villageGroup.add(road);
+    };
+    buildDirtRoads();
+
+    // Pedrinhas embutidas na estrada + pedras espalhadas no chão (1 draw call)
+    const pebbles = [], roadSlabs = [];
+    const pebbleTones = [0xb8ab96, 0xa89a84, 0xcabfa8, 0x9a8f7d, 0xd6c9ae];
+    for (const { pts, w } of ROAD_PATHS) {
+      for (const s of samplePath(pts, 0.85)) {
+        const px = -s.dz, pz = s.dx;
+        const count = 2 + Math.floor(rand() * 2);
+        for (let k = 0; k < count; k++) {
+          const off = randRange(-0.42, 0.42) * w;
+          const x = s.x + px * off + randRange(-0.3, 0.3);
+          const z = s.z + pz * off + randRange(-0.3, 0.3);
+          if (Math.hypot(x, z - 2) < 4.0) continue; // fora da fonte
+          const sc = randRange(0.16, 0.5);
+          pebbles.push({
+            x, y: terrainHeightAt(x, z) + sc * 0.16, z,
+            sx: sc * randRange(0.8, 1.5), sy: sc * 0.55, sz: sc,
+            c: pebbleTones[Math.floor(rand() * pebbleTones.length)], ry: rand() * Math.PI
+          });
+        }
+      }
+      // Lajes de pedra achatadas ao longo da estrada, alternando o lado
+      let side = 1;
+      for (const s of samplePath(pts, 2.3)) {
+        side = -side;
+        if (rand() < 0.22) continue;
+        const off = side * randRange(0.15, 0.55);
+        const x = s.x - s.dz * off, z = s.z + s.dx * off;
+        if (Math.hypot(x, z - 2) < 4.2) continue;
+        roadSlabs.push({
+          x, y: terrainHeightAt(x, z) + 0.055, z,
+          sx: randRange(0.75, 1.3), sy: 0.1, sz: randRange(0.55, 0.95),
+          c: pebbleTones[Math.floor(rand() * pebbleTones.length)],
+          ry: Math.atan2(s.dx, s.dz) + randRange(-0.35, 0.35)
+        });
+      }
+    }
+    // Pedras no chão: gramados da vila, campinas e floresta (decorativas)
+    let groundStones = 0, stoneGuard = 0;
+    while (groundStones < 750 && stoneGuard < 9000) {
+      stoneGuard++;
+      const inVillage = rand() < 0.28;
+      const x = inVillage ? randRange(-23, 23) : randRange(-54, 54);
+      const z = inVillage ? randRange(-20, 24) : randRange(-216, -40);
+      if (distToRoads(x, z) < 2.9) continue;              // fora da estrada
+      if (Math.abs(z - RIVER.centerZ) < 6.5) continue;    // fora do rio
+      if (inVillage && houseSpots.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 5.0)) continue;
+      if (inVillage && Math.hypot(x, z - 2) < 4.2) continue;
+      const sc = randRange(0.24, 0.95);
+      pebbles.push({
+        x, y: terrainHeightAt(x, z) + sc * 0.2, z,
+        sx: sc * randRange(0.8, 1.6), sy: sc * randRange(0.45, 0.7), sz: sc,
+        c: pebbleTones[Math.floor(rand() * pebbleTones.length)], ry: rand() * Math.PI
+      });
+      groundStones++;
+      // Agrupamento ocasional: pedrinha companheira ao lado
+      if (rand() < 0.35) {
+        const sc2 = sc * randRange(0.4, 0.7);
+        const x2 = x + randRange(-0.9, 0.9), z2 = z + randRange(-0.9, 0.9);
+        pebbles.push({
+          x: x2, y: terrainHeightAt(x2, z2) + sc2 * 0.2, z: z2,
+          sx: sc2 * 1.2, sy: sc2 * 0.55, sz: sc2,
+          c: pebbleTones[Math.floor(rand() * pebbleTones.length)], ry: rand() * Math.PI
+        });
+      }
+    }
+    buildInstanced(blobGeo, pebbles, toonMat(), villageGroup, false);
+    buildInstanced(boxGeo, roadSlabs, toonMat(), villageGroup, false);
+
     // Partículas ambientes novas (pétalas na vila, folhas na floresta, faíscas na caverna)
     const vPetals = createAmbientParticles(villageGroup, 90, 24, 9, 0xffb3d9, 0.26);
     vPetals.position.set(0, 0, 2);
