@@ -4796,6 +4796,94 @@
       return group;
     };
 
+    // Estado de animação fluida, rastro de lâmina, pilar de luz e capa com atraso
+    let attackAnim = null;
+    let wasOnGround = true, landTimer = 0;
+    let lastPlayerYaw = 0;
+    const capeState = { ang: [0, 0, 0], vel: [0, 0, 0] };
+    const lightPillars = [];
+    const pillarGeo = new THREE.CylinderGeometry(1.1, 1.55, 7.5, 16, 1, true);
+    const pillarRingGeo = new THREE.RingGeometry(0.8, 2.35, 24);
+    const spawnLightPillar = (x, y, z, color = 0x5eeaff) => {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      const beam = new THREE.Mesh(
+        pillarGeo,
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      beam.position.y = 3.75;
+      const ring = new THREE.Mesh(
+        pillarRingGeo,
+        new THREE.MeshBasicMaterial({ color: 0xb794ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      group.add(beam, ring);
+      scene.add(group);
+      lightPillars.push({ group, beam, ring, life: 0.55, maxLife: 0.55 });
+    };
+
+    // Rastro contínuo da espada em espaço mundial (1 draw call leve, sem alocar por frame)
+    const TRAIL_SEGS = 10;
+    const trailPos = new Float32Array((TRAIL_SEGS + 1) * 2 * 3);
+    const trailIndices = [];
+    for (let i = 0; i < TRAIL_SEGS; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      trailIndices.push(a, b, c, b, d, c);
+    }
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    trailGeo.setIndex(trailIndices);
+    const trailMat = new THREE.MeshBasicMaterial({
+      color: 0xffe49c, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const swordTrailMesh = new THREE.Mesh(trailGeo, trailMat);
+    swordTrailMesh.frustumCulled = false;
+    scene.add(swordTrailMesh);
+    const trailHistory = [];
+    const tmpTip = new THREE.Vector3(), tmpBase = new THREE.Vector3(), tmpOrigin = new THREE.Vector3();
+    const pushSwordTrail = (baseObj, tipObj, isWood) => {
+      if (!baseObj || !tipObj) return;
+      baseObj.getWorldPosition(tmpBase);
+      tipObj.getWorldPosition(tmpTip);
+      trailHistory.unshift({ bx: tmpBase.x, by: tmpBase.y, bz: tmpBase.z, tx: tmpTip.x, ty: tmpTip.y, tz: tmpTip.z });
+      if (trailHistory.length > TRAIL_SEGS + 1) trailHistory.pop();
+      for (let i = 0; i <= TRAIL_SEGS; i++) {
+        const sample = trailHistory[Math.min(i, trailHistory.length - 1)];
+        const o = i * 6;
+        trailPos[o] = sample.bx; trailPos[o + 1] = sample.by; trailPos[o + 2] = sample.bz;
+        trailPos[o + 3] = sample.tx; trailPos[o + 4] = sample.ty; trailPos[o + 5] = sample.tz;
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+      trailMat.color.setHex(isWood ? 0xd9b382 : 0x67e8f9);
+      trailMat.opacity = isWood ? 0.28 : 0.62;
+    };
+
+    const getProjectileOrigin = (weapon) => {
+      playerRig.hero.updateMatrixWorld(true);
+      const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+      if (weapon === 'staff' && playerRig.models.staff?.userData?.staffTip) {
+        return playerRig.models.staff.userData.staffTip.getWorldPosition(tmpOrigin).clone();
+      }
+      if (weapon === 'bow' && playerRig.models.bow?.userData?.launchPoint) {
+        return playerRig.models.bow.userData.launchPoint.getWorldPosition(tmpOrigin).clone();
+      }
+      return new THREE.Vector3(player.position.x + fx * 0.8, player.position.y + 1.25, player.position.z + fz * 0.8);
+    };
+
+    const spawnVisualArrow = () => {
+      const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+      const mesh = createWeaponProjectile('bow', true);
+      mesh.position.copy(getProjectileOrigin('bow'));
+      scene.add(mesh);
+      projectiles.push({
+        mesh, weapon: 'bow', target: findNearestEnemy(16), zone: state.zone,
+        vx: fx, vz: fz, speed: 25, dmg: 0, isMagic: false, isSpecial: true,
+        cosmetic: true, life: 0.9
+      });
+    };
+
     const executeAttackHit = (isSpecial = false) => {
       if (state.mode !== 'playing') return;
       const s = computePlayerStats();
@@ -4823,10 +4911,17 @@
         const isMagic = weapon === 'staff';
         const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 + s.specialPower : 1));
         const mesh = createWeaponProjectile(weapon, isSpecial);
-        mesh.position.set(player.position.x + fx * 0.8, player.position.y + 1.25, player.position.z + fz * 0.8);
+        mesh.position.copy(getProjectileOrigin(weapon));
+        const target = findNearestEnemy(16);
         scene.add(mesh);
-        projectiles.push({ mesh, weapon, target: findNearestEnemy(16), zone: state.zone,
+        projectiles.push({ mesh, weapon, target, zone: state.zone,
           vx: fx, vz: fz, speed: isSpecial ? 23 : 19, dmg, isMagic, isSpecial, life: 1 });
+        // Pilar de luz vertical na área do alvo para o especial do cajado (sem linha)
+        if (isMagic && isSpecial) {
+          const px = target ? target.group.position.x : player.position.x + fx * 4.5;
+          const pz = target ? target.group.position.z : player.position.z + fz * 4.5;
+          spawnLightPillar(px, heightAt(px, pz), pz, WEAPON_COLORS.staff);
+        }
       }
     };
 
@@ -4854,7 +4949,17 @@
       if (target) {
         player.rotation.y = Math.atan2(target.group.position.x - player.position.x, target.group.position.z - player.position.z);
       }
-      attackStyle = weapon; swingTimer = 0.22;
+      const itemId = equippedItem('weapon')?.id || 'unarmed';
+      const duration = weapon === 'staff' ? (isSpecial ? 0.72 : 0.58)
+        : weapon === 'bow' ? (isSpecial ? 0.54 : 0.50)
+        : weapon === 'sword' ? (isSpecial ? 0.56 : 0.46)
+        : (isSpecial ? 0.44 : 0.38);
+      attackStyle = weapon; swingTimer = duration;
+      trailHistory.length = 0;
+      attackAnim = {
+        active: true, weapon, itemId, isSpecial, t: 0, duration,
+        extraArrowsFired: 0, hadTarget: Boolean(target)
+      };
       pendingAttack = { timer: weapon === 'staff' ? 0.16 : 0.12, isSpecial, weapon };
     };
 
@@ -5229,6 +5334,10 @@
       } else {
         player.position.y = floorY;
       }
+      // Detecta o pouso para disparar flexão amortecida de joelhos e tornozelos
+      if (!wasOnGround && grounded) landTimer = 0.18;
+      wasOnGround = grounded;
+      if (landTimer > 0) landTimer = Math.max(0, landTimer - simDt);
 
       if (pendingAttack) {
         pendingAttack.timer -= simDt;
@@ -5237,42 +5346,334 @@
           if (atk.weapon === activeWeapon()) executeAttackHit(atk.isSpecial);
         }
       }
+
+      // Helpers de easing natural: prepara devagar, golpeia rápido, volta suave
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const seg = (t, a, b) => clamp01((t - a) / (b - a));
+      const easeInOutQuad = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+      const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+      const smooth = (x) => x * x * (3 - 2 * x);
+
       playerRig.resetPose();
-      const { hips, torso, headG, armR, armL, legR, legL, capeMesh } = playerRig;
+      const { hips, waist, torso, chest, neck, headG, armR, armL, legR, legL, capeMesh, capeSegs, models, wood, bookMount, shieldMount } = playerRig;
+      const eqWeapon = activeWeapon();
+      const hasRightGrip = eqWeapon === 'sword' || eqWeapon === 'staff';
+      const hasLeftGrip = eqWeapon === 'bow' || Boolean(equippedItem('support')?.guard);
+      const hasBook = Boolean(inventory.find(i => i.id === 'book' && i.equipped));
+      const hasShield = Boolean(inventory.find(i => i.id === 'shield' && i.equipped));
+
+      // Punho firme nos cabos quando há arma/escudo equipado; mão mais solta quando desarmado
+      armR.fingers.rotation.x = hasRightGrip ? 1.08 : 0.25;
+      armR.fingerTip.rotation.x = hasRightGrip ? 1.02 : 0.22;
+      armL.fingers.rotation.x = hasLeftGrip ? 1.06 : 0.25;
+      armL.fingerTip.rotation.x = hasLeftGrip ? 0.98 : 0.22;
+
+      // Idle vivo: respiração no peito/clavícula e micro-movimento de cabeça
       const breath = Math.sin(now * 1.7);
-      hips.position.y += breath * 0.012;
-      headG.rotation.y = Math.sin(now * 0.5) * 0.14;
-      armR.shoulder.rotation.x = breath * 0.05;
-      armL.shoulder.rotation.x = -breath * 0.05;
-      capeMesh.rotation.x = Math.sin(now * 1.9) * 0.045;
+      hips.position.y += breath * 0.011;
+      chest.rotation.x = breath * 0.025;
+      armR.clavicle.rotation.z = breath * 0.025;
+      armL.clavicle.rotation.z = -breath * 0.025;
+      neck.rotation.x = -breath * 0.02;
+      headG.rotation.y = Math.sin(now * 0.5) * 0.12;
+      armR.shoulder.rotation.x = breath * 0.04;
+      armL.shoulder.rotation.x = -breath * 0.04;
+
+      // Locomoção (andar/correr) com contra-balanço, torção nos 3 segmentos da coluna e tornozelos
       if (isMoving && grounded) {
         const running = moveSpeed > (5.8 + computePlayerStats().spd * 0.12) * 1.2;
-        locomotionPhase += simDt * (running ? 9.2 : 6.2);
+        locomotionPhase += simDt * (running ? 9.4 : 6.2);
         const stride = Math.sin(locomotionPhase), step = Math.cos(locomotionPhase);
-        const strideLength = running ? 0.82 : 0.62;
+        const strideLength = running ? 0.84 : 0.62;
         legR.hip.rotation.x = stride * strideLength; legL.hip.rotation.x = -stride * strideLength;
-        legR.knee.rotation.x = Math.max(0, -step) * 0.95 + 0.05;
-        legL.knee.rotation.x = Math.max(0, step) * 0.95 + 0.05;
-        legR.foot.rotation.x = -stride * 0.3; legL.foot.rotation.x = stride * 0.3;
-        armR.shoulder.rotation.x = -stride * 0.4; armL.shoulder.rotation.x = stride * 0.4;
-        armR.elbow.rotation.x = -0.45; armL.elbow.rotation.x = -0.45;
-        hips.position.y = 0.94 + Math.abs(step) * 0.045;
-        hips.rotation.z = stride * 0.05; torso.rotation.y = stride * 0.09;
-        torso.rotation.x = running ? 0.15 : 0.07; headG.rotation.y = 0;
+        legR.knee.rotation.x = Math.max(0, -step) * (running ? 1.05 : 0.92) + 0.05;
+        legL.knee.rotation.x = Math.max(0, step) * (running ? 1.05 : 0.92) + 0.05;
+        legR.ankle.rotation.x = -stride * 0.28 - legR.knee.rotation.x * 0.22;
+        legL.ankle.rotation.x = stride * 0.28 - legL.knee.rotation.x * 0.22;
+        armR.shoulder.rotation.x = -stride * (running ? 0.56 : 0.4);
+        armL.shoulder.rotation.x = stride * (running ? 0.56 : 0.4);
+        armR.elbow.rotation.x = -0.45 - Math.max(0, stride) * (running ? 0.42 : 0.28);
+        armL.elbow.rotation.x = -0.45 - Math.max(0, -stride) * (running ? 0.42 : 0.28);
+        hips.position.y = 0.94 + Math.abs(step) * (running ? 0.055 : 0.042);
+        hips.rotation.z = stride * 0.048;
+        hips.rotation.y = -stride * 0.05;
+        waist.rotation.y = stride * 0.04;
+        torso.rotation.y = stride * 0.05;
+        chest.rotation.y = stride * 0.05;
+        waist.rotation.x = running ? 0.06 : 0.03;
+        torso.rotation.x = running ? 0.08 : 0.04;
+        headG.rotation.y = Math.sin(now * 0.8) * 0.04;
       } else if (!grounded) {
+        // Pulo e queda
         const rise = jumpVelY > 0;
-        legR.hip.rotation.x = rise ? -0.55 : -0.25;
-        legL.hip.rotation.x = rise ? 0.35 : -0.25;
-        legR.knee.rotation.x = 0.9; legL.knee.rotation.x = 0.5;
-        armR.shoulder.rotation.z = 0.55; armL.shoulder.rotation.z = -0.55;
+        legR.hip.rotation.x = rise ? -0.58 : -0.22;
+        legL.hip.rotation.x = rise ? 0.34 : -0.18;
+        legR.knee.rotation.x = rise ? 0.95 : 0.55;
+        legL.knee.rotation.x = rise ? 0.42 : 0.48;
+        legR.ankle.rotation.x = rise ? 0.22 : 0.35;
+        legL.ankle.rotation.x = rise ? 0.15 : 0.35;
+        armR.shoulder.rotation.z = rise ? 0.62 : 0.9;
+        armL.shoulder.rotation.z = rise ? -0.62 : -0.9;
+        armR.elbow.rotation.x = -0.35; armL.elbow.rotation.x = -0.35;
+        torso.rotation.x = rise ? -0.06 : 0.12;
+      } else if (landTimer > 0) {
+        // Pouso com flexão amortecida de joelhos e tornozelos
+        const l = Math.sin((landTimer / 0.18) * Math.PI);
+        hips.position.y -= l * 0.14;
+        legR.hip.rotation.x = -l * 0.52; legL.hip.rotation.x = -l * 0.52;
+        legR.knee.rotation.x = 0.04 + l * 0.92; legL.knee.rotation.x = 0.04 + l * 0.92;
+        legR.ankle.rotation.x = -l * 0.36; legL.ankle.rotation.x = -l * 0.36;
+        waist.rotation.x += l * 0.16; torso.rotation.x += l * 0.12;
       }
-      if (swingTimer > 0) {
-        swingTimer = Math.max(0, swingTimer - simDt);
-        const swing = Math.sin(swingTimer / 0.22 * Math.PI);
-        bodyRig.rotation.y = attackStyle === 'sword' ? swing * 0.7 : 0;
-        armR.shoulder.rotation.x -= swing * (attackStyle === 'staff' ? 0.6 : 1.1);
+
+      // Valores base dos adereços mágicos (cristal do cajado, corda do arco, grimório)
+      const staffData = models.staff?.userData;
+      if (staffData?.crystal) {
+        staffData.crystal.rotation.y = now * 1.4;
+        staffData.crystal.material.emissiveIntensity = 1.4 + Math.sin(now * 2.5) * 0.25;
       }
-      if (guardTimer > 0) guardTimer = Math.max(0, guardTimer - simDt);
+      if (staffData?.energyRing) {
+        staffData.energyRing.rotation.z = now * 1.8;
+        staffData.energyRing.material.emissiveIntensity = 1.5;
+      }
+      const bowData = models.bow?.userData;
+      if (bowData?.updateBowString) {
+        bowData.updateBowString(0, 0);
+        if (bowData.nockedArrow) bowData.nockedArrow.visible = true;
+      }
+      const bookData = models.book?.userData;
+      if (bookData?.frontCoverPivot) {
+        bookData.frontCoverPivot.rotation.y = 0;
+        bookData.backCoverPivot.rotation.y = 0;
+        bookData.runeMat.emissiveIntensity = 1.3;
+        bookData.gemMat.emissiveIntensity = 1.3;
+      }
+
+      // Animação de ataque fluida por arma, mantendo impacto alinhado a pendingAttack.timer
+      let showTrail = false;
+      let isWoodTrail = false;
+      if (attackAnim?.active) {
+        attackAnim.t += simDt;
+        const { t, duration, weapon, itemId, isSpecial } = attackAnim;
+        const isWood = itemId === 'wood';
+        if (t >= duration) {
+          attackAnim = null;
+          trailHistory.length = 0;
+        } else if (weapon === 'sword' || weapon === 'unarmed') {
+          if (isSpecial && weapon === 'sword') {
+            // Especial Espada: giro curto em área (<= 1 volta) com capa acompanhando
+            const wind = smooth(seg(t, 0, 0.09));
+            const spin = easeOutCubic(seg(t, 0.09, 0.36));
+            const rec = smooth(seg(t, 0.36, duration));
+            const spinAngle = -0.55 * wind + (Math.PI * 1.9 + 0.55) * spin * (1 - rec * 0.0);
+            hips.rotation.y = spinAngle;
+            waist.rotation.y = 0.14 * (1 - rec);
+            chest.rotation.y = 0.22 * (1 - rec);
+            torso.rotation.x = 0.18 * (1 - rec);
+            armR.clavicle.rotation.y = -0.25 * wind + 0.45 * spin * (1 - rec);
+            armR.shoulder.rotation.set(-1.35 * (1 - rec), 0, 0.14 + 1.15 * (1 - rec));
+            armR.elbow.rotation.x = -0.25 - 0.55 * wind * (1 - spin);
+            armR.wrist.rotation.z = -0.45 * spin * (1 - rec);
+            hips.position.y -= 0.06 * (1 - rec);
+            legL.hip.rotation.x = -0.35 * (1 - rec); legL.knee.rotation.x = 0.48 * (1 - rec);
+            legR.hip.rotation.x = 0.26 * (1 - rec);
+            showTrail = t >= 0.08 && t <= 0.34;
+          } else {
+            // Básico Espada Tech / Madeira: guarda alta, passo à frente, corte diagonal e retorno
+            const amp = isWood ? 0.8 : 1.0;
+            const wind = easeInOutQuad(seg(t, 0, 0.095));
+            const strike = easeOutCubic(seg(t, 0.095, 0.19));
+            const rec = smooth(seg(t, 0.22, duration));
+            const blend = 1 - rec;
+            armR.clavicle.rotation.y = (-0.28 * wind + 0.52 * strike) * blend * amp;
+            armR.shoulder.rotation.x = (0.58 * wind - 2.35 * strike) * blend * amp;
+            armR.shoulder.rotation.z = 0.14 + (0.88 * wind - 0.68 * strike) * blend * amp;
+            armR.elbow.rotation.x = -0.18 + (-1.12 * wind + 0.98 * strike) * blend * amp;
+            armR.wrist.rotation.x = (-0.35 * wind + 0.52 * strike) * blend * amp;
+            waist.rotation.y = (-0.18 * wind + 0.32 * strike) * blend * amp;
+            torso.rotation.y = (-0.22 * wind + 0.38 * strike) * blend * amp;
+            chest.rotation.y = (-0.25 * wind + 0.42 * strike) * blend * amp;
+            torso.rotation.x = (0.22 * strike) * blend * amp;
+            chest.rotation.x = (0.14 * strike) * blend * amp;
+            headG.rotation.y = -0.18 * strike * blend;
+            if (!isMoving && grounded) {
+              legL.hip.rotation.x = -0.46 * strike * blend;
+              legL.knee.rotation.x = 0.04 + 0.52 * strike * blend;
+              legL.ankle.rotation.x = -0.12 * strike * blend;
+              legR.hip.rotation.x = 0.3 * strike * blend;
+              hips.position.y -= 0.055 * strike * blend;
+            }
+            showTrail = weapon === 'sword' && t >= 0.09 && t <= 0.23;
+            isWoodTrail = isWood;
+          }
+          // Escudo ergue e firma durante o corte
+          if (hasShield) {
+            armL.shoulder.rotation.x = -0.82;
+            armL.elbow.rotation.x = -0.62;
+            armL.clavicle.rotation.y = -0.15;
+          }
+        } else if (weapon === 'staff') {
+          // Cajado Tech: pés firmes, tronco torce de leve (SEM girar o corpo inteiro!)
+          const wind = easeInOutQuad(seg(t, 0, 0.14));
+          const cast = easeOutCubic(seg(t, 0.12, 0.24));
+          const rec = smooth(seg(t, 0.30, duration));
+          const blend = 1 - rec;
+          if (isSpecial) {
+            armR.shoulder.rotation.x = (-0.5 - 1.95 * wind + 0.35 * cast) * blend;
+            armR.shoulder.rotation.z = 0.14 + 0.22 * wind * blend;
+            armR.elbow.rotation.x = -0.22 - 0.38 * wind * blend;
+            armR.wrist.rotation.x = -0.35 * wind * blend;
+            waist.rotation.x = (-0.1 * wind + 0.08 * cast) * blend;
+            torso.rotation.x = (-0.08 * wind + 0.1 * cast) * blend;
+            chest.rotation.x = -0.12 * wind * blend;
+            armL.shoulder.rotation.x = -0.95 * blend;
+            armL.elbow.rotation.x = -0.45 * blend;
+            headG.rotation.x = -0.18 * wind * blend;
+          } else {
+            armR.clavicle.rotation.y = (-0.18 * wind + 0.28 * cast) * blend;
+            armR.shoulder.rotation.x = (-0.38 - 1.35 * wind + 0.55 * cast) * blend;
+            armR.elbow.rotation.x = (-0.28 - 0.45 * wind + 0.52 * cast) * blend;
+            armR.wrist.rotation.x = (0.35 * cast) * blend;
+            waist.rotation.y = (-0.12 * wind + 0.18 * cast) * blend;
+            torso.rotation.y = (-0.14 * wind + 0.22 * cast) * blend;
+            torso.rotation.x = (-0.12 * wind + 0.2 * cast) * blend;
+            armL.shoulder.rotation.x = -0.7 * cast * blend;
+            armL.elbow.rotation.x = -0.52 * cast * blend;
+          }
+          // Cristal carrega com brilho intenso no momento da conjuração
+          const charge = Math.sin(clamp01(t / (duration * 0.72)) * Math.PI);
+          if (staffData?.crystal) staffData.crystal.material.emissiveIntensity = 1.4 + charge * (isSpecial ? 3.8 : 2.6);
+          if (staffData?.energyRing) staffData.energyRing.material.emissiveIntensity = 1.6 + charge * 2.8;
+          // Grimório flutua, abre as capas e brilha ao conjurar
+          if (hasBook && bookData?.frontCoverPivot) {
+            const bookOpen = easeOutCubic(seg(t, 0, 0.16)) * (1 - smooth(seg(t, duration * 0.72, duration)));
+            bookMount.position.set(-0.03 + bookOpen * 0.34, -0.12 + bookOpen * 0.58 + Math.sin(now * 6) * 0.03 * bookOpen, 0.1 + bookOpen * 0.42);
+            bookMount.rotation.set(-0.5 + bookOpen * 0.32, -0.35 + bookOpen * 0.45, 0.15 - bookOpen * 0.12);
+            bookData.frontCoverPivot.rotation.y = -bookOpen * 1.15;
+            bookData.backCoverPivot.rotation.y = bookOpen * 0.35;
+            bookData.runeMat.emissiveIntensity = 1.4 + bookOpen * 3.0;
+            bookData.gemMat.emissiveIntensity = 1.4 + bookOpen * 3.2;
+          }
+        } else if (weapon === 'bow') {
+          // Arco Tech: mão esquerda vertical, direita puxa corda até o rosto com cotovelo alto
+          let draw = 0, vibe = 0, arrowVis = true;
+          if (isSpecial) {
+            // Rajada rápida de 3 flechas com gesto encurtado (2 extras puramente visuais)
+            const cycleDur = 0.12;
+            const localT = t % cycleDur;
+            if (t < 0.38) {
+              draw = localT < 0.08 ? easeOutCubic(localT / 0.08) : 0;
+              vibe = localT >= 0.08 ? Math.sin((localT - 0.08) * 95) * Math.exp(-(localT - 0.08) * 24) * 0.1 : 0;
+              arrowVis = localT < 0.08;
+            }
+            if (attackAnim.extraArrowsFired === 0 && t >= 0.24) {
+              attackAnim.extraArrowsFired = 1;
+              if (activeWeapon() === 'bow') spawnVisualArrow();
+            } else if (attackAnim.extraArrowsFired === 1 && t >= 0.36) {
+              attackAnim.extraArrowsFired = 2;
+              if (activeWeapon() === 'bow') spawnVisualArrow();
+            }
+            const env = 1 - smooth(seg(t, 0.40, duration));
+            armL.shoulder.rotation.set(-1.45 * env, 0, -0.14);
+            armL.elbow.rotation.x = -0.06;
+            armR.shoulder.rotation.set(-1.25 * env, 0, 0.38 * env);
+            armR.elbow.rotation.x = -0.45 - draw * 1.45 * env;
+            waist.rotation.y = 0.22 * env;
+            torso.rotation.y = 0.32 * env;
+            headG.rotation.y = -0.5 * env;
+            if (!isMoving && grounded) {
+              legR.hip.rotation.x = 0.22 * env;
+              legL.hip.rotation.x = -0.28 * env;
+              legL.knee.rotation.x = 0.04 + 0.32 * env;
+            }
+          } else {
+            const aim = easeInOutQuad(seg(t, 0, 0.10));
+            const rel = t >= 0.12;
+            const rec = smooth(seg(t, 0.22, duration));
+            const blend = 1 - rec;
+            draw = rel ? 0 : aim;
+            vibe = rel ? Math.sin((t - 0.12) * 85) * Math.exp(-(t - 0.12) * 14) * 0.11 : 0;
+            arrowVis = !rel || t > 0.34;
+            armL.shoulder.rotation.set(-1.48 * blend, 0, -0.14);
+            armL.elbow.rotation.x = -0.05;
+            armR.shoulder.rotation.set(-1.22 * blend, 0, 0.35 * blend);
+            armR.elbow.rotation.x = (-0.42 - draw * 1.52 + (rel ? 0.22 : 0)) * blend;
+            armR.clavicle.rotation.y = -0.16 * draw * blend;
+            waist.rotation.y = 0.2 * blend;
+            torso.rotation.y = 0.32 * blend;
+            headG.rotation.y = -0.52 * blend;
+            if (!isMoving && grounded) {
+              legR.hip.rotation.x = 0.25 * blend;
+              legL.hip.rotation.x = -0.3 * blend;
+              legL.knee.rotation.x = 0.04 + 0.35 * blend;
+            }
+          }
+          if (bowData?.updateBowString) {
+            bowData.updateBowString(draw * 0.56, vibe);
+            if (bowData.nockedArrow) bowData.nockedArrow.visible = arrowVis;
+          }
+        }
+      }
+
+      // Postura de guarda firme quando o escudo está ativo
+      if (guardTimer > 0) {
+        guardTimer = Math.max(0, guardTimer - simDt);
+        const gPulse = Math.min(1, guardTimer * 4);
+        armL.shoulder.rotation.x = -1.05 * gPulse;
+        armL.shoulder.rotation.z = -0.35 * gPulse;
+        armL.elbow.rotation.x = -0.75 * gPulse;
+        shieldMount.position.set(-0.02, 0.02, 0.16);
+        shieldMount.rotation.set(0.05, -0.15, 0);
+        if (!isMoving && grounded) {
+          hips.position.y -= 0.06 * gPulse;
+          legR.knee.rotation.x += 0.22 * gPulse;
+          legL.knee.rotation.x += 0.22 * gPulse;
+        }
+      }
+
+      // Atualiza o rastro contínuo da espada sem criar novas geometrias
+      if (showTrail) {
+        const activeBlade = isWoodTrail ? wood : models.sword;
+        pushSwordTrail(activeBlade?.userData?.bladeBase, activeBlade?.userData?.bladeTip, isWoodTrail);
+      } else if (trailMat.opacity > 0.01) {
+        trailMat.opacity = Math.max(0, trailMat.opacity - dt * 5.2);
+      }
+
+      // Física leve com atraso (follow-through) nos 3 segmentos da capa
+      let yawDelta = player.rotation.y - lastPlayerYaw;
+      if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      lastPlayerYaw = player.rotation.y;
+      const capeSpeed = isMoving ? moveSpeed * 0.095 : 0;
+      const capeAir = !grounded ? Math.max(-0.45, Math.min(0.65, -jumpVelY * 0.04)) : 0;
+      const capeSpin = Math.min(0.5, Math.abs(yawDelta) * 2.2) + (attackAnim?.weapon === 'sword' && attackAnim.isSpecial ? 0.42 : 0);
+      const capeWind = Math.sin(now * 2.1) * 0.045;
+      for (let i = 0; i < capeSegs.length; i++) {
+        const targetAng = Math.max(-0.02, 0.06 + capeSpeed * (0.45 + i * 0.35) + capeAir * (0.4 + i * 0.3) + capeSpin * (0.35 + i * 0.32) + capeWind * (0.6 + i * 0.5));
+        const stiffness = 14 - i * 3;
+        const damping = 0.84;
+        capeState.vel[i] = (capeState.vel[i] + (targetAng - capeState.ang[i]) * stiffness * simDt) * damping;
+        capeState.ang[i] += capeState.vel[i];
+        // Sinais negativos inclinam a capa para trás (longe das costas, evitando clipping)
+        capeSegs[i].rotation.x = Math.min(0.02, -capeState.ang[i]);
+      }
+
+      // Efeitos de pilar de luz do especial do cajado
+      for (let i = lightPillars.length - 1; i >= 0; i--) {
+        const lp = lightPillars[i];
+        lp.life -= dt;
+        const p = 1 - Math.max(0, lp.life / lp.maxLife);
+        lp.beam.scale.set(1 - p * 0.35, 1 + p * 0.25, 1 - p * 0.35);
+        lp.beam.material.opacity = Math.max(0, (1 - p) * 0.72);
+        lp.ring.scale.setScalar(0.8 + p * 1.15);
+        lp.ring.material.opacity = Math.max(0, (1 - p) * 0.85);
+        if (lp.life <= 0) {
+          scene.remove(lp.group);
+          lp.beam.material.dispose();
+          lp.ring.material.dispose();
+          lightPillars.splice(i, 1);
+        }
+      }
 
       // Efeitos de corte (expansão e fade suave sem setTimeout)
       for (let i = slashFx.length - 1; i >= 0; i--) {
@@ -5358,15 +5759,19 @@
           const d = Math.hypot(dx, dy, dz);
           const step = p.speed * simDt;
           if (d <= step + 0.45) {
-            if (p.isSpecial && p.isMagic) {
-              for (const ao of enemies) {
-                if (ao.zone === state.zone && !ao.dead &&
-                  Math.hypot(ao.group.position.x - e.group.position.x, ao.group.position.z - e.group.position.z) < 3.6) {
-                  damageEnemy(ao, p.dmg, true, true, p.weapon);
+            if (!p.cosmetic) {
+              if (p.isSpecial && p.isMagic) {
+                for (const ao of enemies) {
+                  if (ao.zone === state.zone && !ao.dead &&
+                    Math.hypot(ao.group.position.x - e.group.position.x, ao.group.position.z - e.group.position.z) < 3.6) {
+                    damageEnemy(ao, p.dmg, true, true, p.weapon);
+                  }
                 }
+              } else {
+                damageEnemy(e, p.dmg, p.isMagic, p.isSpecial, p.weapon);
               }
             } else {
-              damageEnemy(e, p.dmg, p.isMagic, p.isSpecial, p.weapon);
+              spawnImpact(e.group.position.x, enemyChestY(e), e.group.position.z, WEAPON_COLORS.bow, false, 'bow');
             }
             hit = true;
             if (p.weapon === 'bow' && !e.dead && stuckArrows.length < 12) {
