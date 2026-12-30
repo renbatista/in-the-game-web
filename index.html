@@ -1553,21 +1553,16 @@
     // 3. THREE.JS — RENDERER, CÉU ANIME GRADIENTE, NUVENS E ILUMINAÇÃO
     // =========================================================================
     const canvas = document.getElementById('game-canvas');
-    // Tetos fixos por modo. A qualidade só muda por escolha explícita.
-    const qualityBudgets = {
-      leve: { pixels: 2100000, ratio: 1.5, layers: [1800, 1600, 1400, 1100, 900] },
-      equilibrado: { pixels: 2100000, ratio: 1.65, layers: [3600, 3200, 3000, 2600, 2200] },
-      nitido: { pixels: 2100000, ratio: 1.75, layers: [5200, 4800, 4600, 4200, 3650] }
-    };
+    // No PC, cada modo limita só a razão de pixels, independentemente da área.
+    const qualityRatios = { leve: 1.5, equilibrado: 1.65, nitido: 1.75 };
     const mobileQuality = matchMedia('(pointer: coarse)').matches ||
       (!matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0);
     let qualityMode = mobileQuality ? 'leve' : 'nitido';
-    const layerNames = ['perto', 'perto-médio', 'médio', 'longe', 'fundo'];
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const resizeRenderer = () => {
-      const { pixels, ratio } = qualityBudgets[qualityMode];
       const area = Math.max(1, window.innerWidth * window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio, Math.sqrt(pixels / area)));
+      const limit = mobileQuality ? Math.sqrt(2100000 / area) : Infinity;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityRatios[qualityMode], limit));
       renderer.setSize(window.innerWidth, window.innerHeight);
     };
     resizeRenderer();
@@ -3590,63 +3585,13 @@
       }
       return best;
     };
-    // Campo de grama próprio, dividido em cinco anéis. As células são estáveis
-    // no mundo e as matrizes só são recicladas quando o jogador muda de célula.
-    const grassLayers = [];
-    const grassActive = Array.from({ length: 5 }, () => ({ points: [], indices: new Map() }));
     const grassHazards = Array.from({ length: 64 }, () => new THREE.Vector4());
     const grassHazardCount = { value: 0 };
-    const grassCellSize = 8;
-    const grassRadii = [0, 12, 24, 42, 66, 95];
-    const grassCellCache = new Map();
     const grassTones = [0x57b84a, 0x6fc453, 0x4aa843, 0x86d45e, 0x3f9e4d];
-    const grassObstacles = new Map();
-    for (const c of [...overworldColliders, ...houseSpots.map(([x, z]) => ({ x, z, r: 5 }))]) {
-      const r = c.r + 0.25;
-      for (let x = Math.floor((c.x - r) / grassCellSize); x <= Math.floor((c.x + r) / grassCellSize); x++) {
-        for (let z = Math.floor((c.z - r) / grassCellSize); z <= Math.floor((c.z + r) / grassCellSize); z++) {
-          const key = x + ',' + z;
-          if (!grassObstacles.has(key)) grassObstacles.set(key, []);
-          grassObstacles.get(key).push({ x: c.x, z: c.z, r });
-        }
-      }
-    }
     const grassRoads = ROAD_PATHS.flatMap(({ pts, w }) => pts.slice(1).map(([bx, bz], i) => ({
       ax: pts[i][0], az: pts[i][1], bx, bz, r: w / 2 + 0.65
     })));
-    const grassCell = (cx, cz, layer, pass) => {
-      const x0 = cx * grassCellSize, z0 = cz * grassCellSize;
-      const villageCell = x0 < 23.5 && x0 + grassCellSize > -23.5 && z0 < 24.5 && z0 + grassCellSize > -20.5;
-      const forestCell = x0 < 55 && x0 + grassCellSize > -55 && z0 < -40 && z0 + grassCellSize > -214;
-      if (!villageCell && !forestCell) return [];
-      const key = [cx, cz, layer, pass].join(',');
-      if (grassCellCache.has(key)) return grassCellCache.get(key);
-      let seed = (Math.imul(cx + 301, 73856093) ^ Math.imul(cz + 407, 19349663) ^
-        Math.imul(layer + 1, 83492791) ^ Math.imul(pass + 1, 2654435761)) >>> 0;
-      const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-      const roads = grassRoads.filter(r => Math.max(r.ax, r.bx) + r.r >= x0 &&
-        Math.min(r.ax, r.bx) - r.r <= x0 + grassCellSize &&
-        Math.max(r.az, r.bz) + r.r >= z0 && Math.min(r.az, r.bz) - r.r <= z0 + grassCellSize);
-      const obstacles = grassObstacles.get(cx + ',' + cz) || [];
-      const density = [36, 12, 5, 2.4, 1.2][layer];
-      const samples = Math.ceil(density * grassCellSize * grassCellSize);
-      const points = [];
-      for (let i = 0; i < samples; i++) {
-        const x = x0 + random() * grassCellSize, z = z0 + random() * grassCellSize;
-        const village = z >= -20.5 && z <= 24.5 && Math.abs(x) <= 23.5;
-        const forest = z >= -214 && z <= -40 && Math.abs(x) <= 55;
-        if ((!village && !forest) || (village && Math.hypot(x, z - 2) < 10)) continue;
-        if (roads.some(r => distToSeg(x, z, r.ax, r.az, r.bx, r.bz) < r.r)) continue;
-        if (obstacles.some(c => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r ** 2)) continue;
-        points.push({ x, z, y: terrainHeightAt(x, z) - 0.025, h: 0.15 + random() * 0.17,
-          angle: random() * Math.PI * 2, width: 0.9 + random() * 0.6,
-          color: Math.floor(random() * grassTones.length), rank: random() });
-      }
-      if (grassCellCache.size >= 1800) grassCellCache.delete(grassCellCache.keys().next().value);
-      grassCellCache.set(key, points);
-      return points;
-    };
-    const grassGeometry = new THREE.PlaneGeometry(0.14, 1, 1, 3);
+    const grassGeometry = new THREE.PlaneGeometry(1, 1, 1, 3);
     grassGeometry.translate(0, 0.5, 0);
     const grassPositions = grassGeometry.attributes.position;
     for (let i = 0; i < grassPositions.count; i++) {
@@ -3670,103 +3615,49 @@
           transformed.z += dot(displacement, axisZ) / dot(axisZ, axisZ);
           for (int i = 0; i < 64; i++) {
             if (i >= uGrassHazardCount) break;
-            if (distance(rootWorld.xz, uGrassHazards[i].xy) < uGrassHazards[i].z) {
-              transformed = vec3(0.0);
-            }
+            vec4 hazard = uGrassHazards[i];
+            float d = distance(rootWorld.xz, hazard.xy);
+            transformed.y *= smoothstep(hazard.z, hazard.z + 0.45, d);
           }`);
     };
-    for (let layer = 0; layer < 5; layer++) {
-      const mesh = new THREE.InstancedMesh(grassGeometry, grassMaterial, qualityBudgets.nitido.layers[layer]);
-      mesh.name = 'Grama ' + layerNames[layer];
+
+    // Plantio único. A sequência de baixa discrepância R2 distribui as raízes
+    // sem aglomerados aleatórios e sem consumir o gerador das pedras do mapa.
+    const plantGrass = () => {
+      const mesh = new THREE.InstancedMesh(grassGeometry, grassMaterial, 50000);
+      mesh.name = 'Grama';
       mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.count = 0;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      villageGroup.add(mesh);
-      grassLayers.push(mesh);
-    }
-    const grassDummy = new THREE.Object3D(), grassColor = new THREE.Color();
-    let grassCellKey = '';
-    const updateGrassField = (px, pz) => {
-      const cx = Math.floor(px / grassCellSize), cz = Math.floor(pz / grassCellSize);
-      const cellKey = cx + ',' + cz + ',' + qualityMode;
-      if (cellKey === grassCellKey) return;
-      grassCellKey = cellKey;
-      const centerX = (cx + 0.5) * grassCellSize, centerZ = (cz + 0.5) * grassCellSize;
-      for (let layer = 0; layer < 5; layer++) {
-        const mesh = grassLayers[layer], target = qualityBudgets[qualityMode].layers[layer];
-        const inner = grassRadii[layer], outer = grassRadii[layer + 1];
-        const candidates = [];
-        for (let pass = 0; pass < 8 && candidates.length < target; pass++) {
-          for (let x = Math.floor((centerX - outer) / grassCellSize); x <= Math.floor((centerX + outer) / grassCellSize); x++) {
-            for (let z = Math.floor((centerZ - outer) / grassCellSize); z <= Math.floor((centerZ + outer) / grassCellSize); z++) {
-              const minX = x * grassCellSize, minZ = z * grassCellSize;
-              const nearX = Math.max(minX - centerX, 0, centerX - minX - grassCellSize);
-              const nearZ = Math.max(minZ - centerZ, 0, centerZ - minZ - grassCellSize);
-              const farX = Math.max(Math.abs(minX - centerX), Math.abs(minX + grassCellSize - centerX));
-              const farZ = Math.max(Math.abs(minZ - centerZ), Math.abs(minZ + grassCellSize - centerZ));
-              if (nearX * nearX + nearZ * nearZ > outer * outer || farX * farX + farZ * farZ < inner * inner) continue;
-              for (const p of grassCell(x, z, layer, pass)) {
-                const d2 = (p.x - centerX) ** 2 + (p.z - centerZ) ** 2;
-                if (d2 >= inner * inner && d2 < outer * outer) candidates.push(p);
-              }
-            }
-          }
-        }
-        // Seleciona os menores ranks sem ordenar toda a lista.
-        if (candidates.length > target) {
-          let lo = 0, hi = candidates.length - 1;
-          const k = target - 1;
-          while (lo < hi) {
-            const pivot = candidates[(lo + hi) >>> 1].rank;
-            let i = lo, j = hi;
-            while (i <= j) {
-              while (candidates[i].rank < pivot) i++;
-              while (candidates[j].rank > pivot) j--;
-              if (i <= j) { [candidates[i], candidates[j]] = [candidates[j], candidates[i]]; i++; j--; }
-            }
-            if (k <= j) hi = j;
-            else if (k >= i) lo = i;
-            else break;
-          }
-        }
-        const wanted = new Set(candidates.slice(0, target));
-        const active = grassActive[layer];
-        const writePoint = (index, p) => {
-          grassDummy.position.set(p.x, p.y, p.z);
-          grassDummy.rotation.set(0, p.angle, 0);
-          grassDummy.scale.set(p.width, p.h, 1);
-          grassDummy.updateMatrix();
-          mesh.setMatrixAt(index, grassDummy.matrix);
-          mesh.setColorAt(index, grassColor.setHex(grassTones[p.color]));
-        };
-        // Reutiliza os índices dos pontos que continuam no anel.
-        let changed = false;
-        for (let i = active.points.length - 1; i >= 0; i--) {
-          const p = active.points[i];
-          if (wanted.has(p)) continue;
-          const last = active.points.pop();
-          active.indices.delete(p);
-          if (i < active.points.length) {
-            active.points[i] = last;
-            active.indices.set(last, i);
-            writePoint(i, last);
-          }
-          changed = true;
-        }
-        for (const p of wanted) {
-          if (active.indices.has(p)) continue;
-          const index = active.points.length;
-          active.points.push(p); active.indices.set(p, index);
-          writePoint(index, p); changed = true;
-        }
-        mesh.count = active.points.length;
-        if (changed) {
-          mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        }
+      const dummy = new THREE.Object3D(), color = new THREE.Color();
+      const obstacles = [...overworldColliders, ...houseSpots.map(([x, z]) => ({ x, z, r: 5 }))];
+      let seed = MAP_SEED;
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      let planted = 0;
+      for (let i = 1; planted < mesh.count && i <= 500000; i++) {
+        const village = planted < 6500;
+        const u = (i * 0.754877666) % 1, v = (i * 0.569840291) % 1;
+        const x = village ? u * 47 - 23.5 : u * 110 - 55;
+        const z = village ? v * 45 - 20.5 : v * 174 - 214;
+        if (village && Math.hypot(x, z - 2) < 10) continue;
+        // Mantém cobertura até as bordas e concentra o restante junto às trilhas.
+        if (!village && distToTrails(x, z) > 12 && random() < 0.65) continue;
+        if (grassRoads.some(r => distToSeg(x, z, r.ax, r.az, r.bx, r.bz) < r.r)) continue;
+        if (obstacles.some(c => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2)) continue;
+        dummy.position.set(x, terrainHeightAt(x, z) - 0.025, z);
+        dummy.rotation.y = random() * Math.PI * 2;
+        dummy.scale.set(0.27 + random() * 0.14, 0.15 + random() * 0.17, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(planted, dummy.matrix);
+        mesh.setColorAt(planted, color.setHex(grassTones[Math.floor(random() * grassTones.length)]));
+        planted++;
       }
+      mesh.count = planted;
+      villageGroup.add(mesh);
+      return mesh;
     };
+    const grass = plantGrass();
     const updateGrassHazards = () => {
       let count = 0;
       for (const e of enemies) {
@@ -3794,11 +3685,10 @@
       qualityResult.textContent = reason;
       qualityCopy.disabled = true;
     };
-    const qualitySummary = () => {
-      const counts = grassLayers.map(m => m.parent.visible ? m.count : 0);
-      return { canvas: canvas.width + '×' + canvas.height, counts,
-        total: counts.reduce((a, b) => a + b, 0) };
-    };
+    const qualitySummary = () => ({
+      canvas: canvas.width + '×' + canvas.height,
+      total: grass.parent.visible ? grass.count : 0
+    });
     const updateQualityPanel = (now) => {
       if (!qualityDebug) return;
       if (!perfWindowStart) perfWindowStart = now;
@@ -3809,8 +3699,7 @@
         if (!qualityPanel.hidden) {
           const q = qualitySummary();
           qualityStats.textContent = qualityMode + ' · ' + q.canvas + ' px\n' +
-            layerNames.map((name, i) => name + ': ' + q.counts[i]).join(' · ') +
-            '\nTotal: ' + q.total + ' · ' + liveFps + ' FPS';
+            'Grama: ' + q.total + ' · ' + liveFps + ' FPS';
         }
       }
       if (!measurement) return;
@@ -3829,7 +3718,7 @@
       const p95 = frames[Math.min(frames.length - 1, Math.ceil(frames.length * 0.95) - 1)];
       const worst = frames[frames.length - 1];
       resultText = 'Modo: ' + qualityMode + '\nCanvas: ' + q.canvas +
-        '\nInstâncias: ' + q.counts.join(' / ') + ' (total ' + q.total + ')' +
+        '\nGrama: ' + q.total +
         '\nDuração: ' + (elapsed / 1000).toFixed(2) + ' s' +
         '\nFPS médio: ' + (frames.length * 1000 / elapsed).toFixed(1) +
         '\nPior frame: ' + worst.toFixed(2) + ' ms' +
@@ -3850,7 +3739,6 @@
         qualityMode = qualitySelect.value;
         resizeRenderer();
         forestScene.setQuality(qualityMode);
-        grassCellKey = '';
       };
       qualityMeasure.onclick = () => {
         if (document.hidden || state.mode !== 'playing') {
@@ -7021,7 +6909,6 @@
       btnInt.textContent = inputMode === 'touch' ? 'Falar' : '[E] Falar';
 
       if (state.zone === 'overworld') {
-        updateGrassField(player.position.x, player.position.z);
         updateGrassHazards();
       }
       renderer.render(scene, camera);
