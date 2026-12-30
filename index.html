@@ -1012,7 +1012,7 @@
       </div>
       <div class="bar"><div class="bar-fill hp" id="bar-hp"></div><div class="bar-label" id="lbl-hp">85/85</div></div>
       <div class="bar"><div class="bar-fill mp" id="bar-mp"></div><div class="bar-label" id="lbl-mp">95/95</div></div>
-      <div class="bar xp"><div class="bar-fill xp" id="bar-xp"></div><div class="bar-label" id="lbl-xp">XP 0/40</div></div>
+      <div class="bar xp"><div class="bar-fill xp" id="bar-xp"></div><div class="bar-label" id="lbl-xp">XP</div></div>
     </div>
 
     <div class="hud-objective parchment" id="hud-objective">
@@ -1176,7 +1176,10 @@
     // =========================================================================
     // 1. CONSTANTES E ESTADO DO RPG (mesmas regras da Unity)
     // =========================================================================
-    const MAX_LEVEL = 10;
+    import { MAX_LEVEL, BASE_ATTRIBUTE, POINTS_PER_LEVEL, ITEM_CATALOG, findEquipped, playerStats, remainingPoints, nextCost,
+      respecCost, getXpToNext, questXp, computeEnemyStats, finalDamage } from './js/balance.mjs';
+    const equippedItem = (slot, items = inventory) => findEquipped(slot, items);
+    const computePlayerStats = (points = state.points, items = inventory) => playerStats(points, items);
     const HP_POTION_PRICE = 15;
     const MP_POTION_PRICE = 15;
     const INN_PRICE = 20;
@@ -1214,19 +1217,6 @@
       shopOpen: false
     };
 
-    // Catálogo único. Bônus são aplicados aos atributos derivados ao equipar.
-    const ITEM_CATALOG = [
-      { id: 'wood', name: 'Espada de Madeira', slot: 'arma1', weapon: 'sword', price: 60, power: 0 },
-      { id: 'sword', name: 'Espada Tech', slot: 'arma1', weapon: 'sword', price: 180, power: 8 },
-      { id: 'staff', name: 'Cajado Tech', slot: 'arma1', weapon: 'staff', price: 180, power: 8 },
-      { id: 'bow', name: 'Arco Tech', slot: 'arma1', duasMaos: true, weapon: 'bow', price: 180, power: 7 },
-      { id: 'shield', name: 'Escudo Tech', slot: 'arma2', price: 120, bonus: { def: 4 }, guard: true },
-      { id: 'book', name: 'Grimório Tech', slot: 'bonus', price: 120, bonus: { maxMP: 20, specialPower: 0.25 } },
-      { id: 'quiver', name: 'Mochila-aljava', slot: 'bonus', price: 120, bonus: { attackSpeed: 0.18, crit: 6 } },
-      { id: 'armor', name: 'Armadura Tech', slot: 'peitoral', price: 220, bonus: { maxHP: 25, def: 3 } },
-      { id: 'cape', name: 'Capa Tech', slot: null, price: 220, bonus: { matk: 5, maxMP: 15 } },
-      { id: 'jacket', name: 'Jaqueta Tech', slot: 'peitoral', price: 220, bonus: { spd: 3, crit: 2 } }
-    ];
     const createInventory = () => [
       ...ITEM_CATALOG.map(item => ({ ...item, quantity: item.id === 'wood' ? 1 : 0, equipped: item.id === 'wood' })),
       { id: 'potion', name: 'Poção', quantity: 3, heal: 0.45 },
@@ -1257,59 +1247,18 @@
       ['shield', 'book', 'quiver'].includes(item.id) ? 'support' : 'outfit';
 
     let selectedItem = 'wood', bagTab = 'items';
-    const equippedItem = (slot, items = inventory) => {
-      const target = slot === 'weapon' ? 'arma1' : slot === 'support' ? 'arma2' : slot;
-      return items.find(i => i.equipped && i.quantity > 0 &&
-        (i.equippedSlot || i.slot) === target);
-    };
-    const computePlayerStats = (points = state.points, items = inventory) => {
-      const weapon = equippedItem('weapon', items);
-      const { strength: f, magic: m, dexterity: d, vitality: v, agility: a } = points;
-      const stats = {
-        maxHP: 80 + v * 8 + f * 2, maxMP: 30 + m * 7,
-        atk: 5 + (weapon && weapon.weapon === 'bow' ? d : f) * 3 + (weapon && weapon.weapon !== 'staff' ? weapon.power : 0),
-        matk: 5 + m * 3 + (weapon && weapon.weapon === 'staff' ? weapon.power : 0),
-        def: Math.round(2 + v * 1.2), spd: a, crit: Math.round(3 + d * 1.3 + (weapon && weapon.weapon === 'bow' ? 4 : 0)),
-        attackSpeed: 1 + d * 0.025, specialPower: 0
-      };
-      const secondary = equippedItem('arma2', items);
-      if (secondary?.weapon === 'sword') stats.atk += secondary.power;
-      if (secondary?.weapon === 'staff') stats.matk += secondary.power;
-      for (const item of items) if (item.equipped && item.quantity > 0 && item.bonus) {
-        for (const [key, value] of Object.entries(item.bonus)) stats[key] += value;
-      }
-      return stats;
-    };
     const displayedStats = () => computePlayerStats();
     const getMissChance = (spd) => Math.max(0.05, Math.min(0.45, spd * 0.015));
-    const availablePoints = (points = state.points) => state.level * 3 - Object.values(points).reduce((sum, n) => sum + n - 5, 0);
+    const availablePoints = (points = state.points) => remainingPoints(state.level, points);
     const syncInventory = () => {
       inventory.find(i => i.id === 'potion').quantity = state.hpPotions;
       inventory.find(i => i.id === 'mana').quantity = state.mpPotions;
     };
-    const getXpToNext = (lv) => (lv >= MAX_LEVEL ? 0 : 40 + (lv - 1) * 35);
-
-    const computeEnemyStats = (kind, playerLevel) => {
-      const bases = {
-        slime: { name: 'Slime', offset: -1, hp: 42, atk: 9, def: 2, xp: 22, gold: 10, speed: 2.3, range: 1.9, aggro: 10 },
-        goblin: { name: 'Goblin', offset: 0, hp: 68, atk: 14, def: 4, xp: 35, gold: 18, speed: 3.1, range: 2.1, aggro: 11 },
-        demon: { name: 'Demônio', offset: 1, hp: 60, atk: 16, def: 3, xp: 42, gold: 22, speed: 3.6, range: 2.3, aggro: 12 },
-        troll: { name: 'Troll (Chefe)', offset: 2, hp: 520, atk: 42, def: 14, xp: 260, gold: 180, speed: 3.3, range: 3.2, aggro: 13 }
-      };
-      const b = bases[kind];
-      const lv = Math.max(kind === 'troll' ? 10 : 1, playerLevel + b.offset);
-      const n = lv - (kind === 'troll' ? 10 : 1);
-      const scale = (value, growth) => Math.round(value * (1 + n * growth));
-      return { name: b.name, lv, maxHP: scale(b.hp, 0.12), atk: scale(b.atk, 0.075),
-        def: scale(b.def, 0.08), xp: scale(b.xp, 0.08), gold: scale(b.gold, 0.08),
-        speed: b.speed, range: b.range, aggro: b.aggro };
-    };
-
     const refreshLivingEnemies = () => {
       for (const e of enemies) {
         if (e.dead) continue;
         const ratio = e.hp / e.stats.maxHP;
-        e.stats = computeEnemyStats(e.kind, state.level);
+        e.stats = computeEnemyStats(e.kind, state.level, e.zone, e.homeZ);
         e.hp = Math.max(1, Math.round(ratio * e.stats.maxHP));
         e.uiEl.querySelector('.enemy-bar-name').textContent = `${e.stats.name} Nv ${e.stats.lv}`;
         e.uiEl.querySelector('.enemy-bar-fill').style.width = `${100 * e.hp / e.stats.maxHP}%`;
@@ -4314,7 +4263,7 @@
         parts.armR = armR;
       }
 
-      const stats = computeEnemyStats(kind, state.level);
+      const stats = computeEnemyStats(kind, state.level, zone, z);
       const hitRange = kind === 'troll' ? stats.range * 1.25 : stats.range * 1.05;
       // Anel no chão que avisa o ataque antes do impacto (permite esquivar andando)
       const telegraph = new THREE.Mesh(
@@ -4693,7 +4642,7 @@
       if (zoneName === 'overworld') {
         enemies.filter((e) => e.zone === 'overworld' && !e.dead).forEach((e) => {
           const oldRatio = e.hp / e.stats.maxHP;
-          e.stats = computeEnemyStats(e.kind, state.level);
+          e.stats = computeEnemyStats(e.kind, state.level, e.zone, e.homeZ);
           e.hp = Math.max(1, Math.round(e.stats.maxHP * oldRatio));
         });
         currentOverworldSubzone = spawnZ < -26 ? 'farm' : 'village';
@@ -4738,16 +4687,16 @@
       if (gold > 0) { state.gold += gold; showToast(`+${gold} Ouro`, '#ffd54f'); }
       if (xp > 0 && state.level < MAX_LEVEL) {
         const previousLevel = state.level;
-        state.xp += xp;
+        state.xp = Math.round((state.xp + xp) * 10) / 10;
         showToast(`+${xp} XP`, '#67e8f9');
         while (state.level < MAX_LEVEL && state.xp >= getXpToNext(state.level)) {
-          state.xp -= getXpToNext(state.level);
+          state.xp = Math.round((state.xp - getXpToNext(state.level)) * 10) / 10;
           state.level++;
           const ns = computePlayerStats();
           state.hp = ns.maxHP;
           state.mp = ns.maxMP;
           showToast(`LEVEL UP! Nível ${state.level}`, '#fde047');
-          showToast('Mais 3 pontos de atributo disponíveis.', '#86efac');
+          showToast(`Mais ${POINTS_PER_LEVEL} pontos de atributo disponíveis.`, '#86efac');
         }
         if (state.level >= MAX_LEVEL) state.xp = 0;
         if (state.level !== previousLevel) {
@@ -4820,10 +4769,12 @@
         }
         const integer = (n, fallback, max) => Number.isInteger(n) && n >= 0 ? Math.min(n, max) : fallback;
         state.level = Math.max(1, integer(data.level, 1, MAX_LEVEL));
-        state.xp = integer(data.xp, 0, 1000000);
+        state.xp = Number.isFinite(data.xp) && data.xp >= 0 && data.xp < getXpToNext(state.level) ? data.xp : 0;
         state.gold = integer(data.gold, 200, 10000000);
-        const points = Object.fromEntries(Object.keys(state.points).map(k => [k, Math.max(5, integer(data.points[k], 5, 35))]));
-        if (availablePoints(points) >= 0) state.points = points;
+        const points = Object.fromEntries(Object.keys(state.points).map(k => [k, Math.max(BASE_ATTRIBUTE, integer(data.points[k], BASE_ATTRIBUTE, BASE_ATTRIBUTE + MAX_LEVEL * POINTS_PER_LEVEL))]));
+        // Builds antigas que excedem o orçamento voltam à base com todos os pontos livres.
+        const resetBuild = availablePoints(points) < 0;
+        if (!resetBuild) state.points = points;
         for (const item of inventory) {
           item.equipped = false;
           const saved = data.inventory.find(i => i.id === item.id);
@@ -4857,13 +4808,14 @@
         for (const k of ['slimesKilled', 'goblinsKilled', 'demonsKilled', 'trollKilled']) state[k] = integer(data[k], 0, 999);
         state.hp = integer(data.hp, 1, computePlayerStats().maxHP);
         state.mp = integer(data.mp, 0, computePlayerStats().maxMP);
-        return '';
+        return resetBuild ? 'Custos atualizados. Redistribua seus pontos em Personagem.' : '';
       } catch { return 'Save inválido. Uma nova jornada foi iniciada.'; }
     };
     const startGame = () => {
       const s = computePlayerStats();
       state.hp = s.maxHP; state.mp = s.maxMP;
       const notice = loadProgress();
+      refreshLivingEnemies();
       const firstArrival = !state.sceneSeen;
       state.sceneSeen = true;
       if (state.questStage === 0) { state.questStage = 1; state.questAccepted = true; }
@@ -5120,11 +5072,13 @@
     const showBentoMenu = () => {
       bentoPanel('Mestre Bento · O que precisa, aventureiro?');
       bentoAction('Missões', showBentoMissions);
-      bentoAction('Redistribuir pontos (50g)', () => {
-        if (state.gold < 50) return showToast('Ouro insuficiente!', '#f87171');
+      const cost = respecCost(state.level);
+      bentoAction('Redistribuir pontos (' + cost + 'g)', () => {
+        if (state.gold < cost) return showToast('Ouro insuficiente!', '#f87171');
         if (inCombat()) return showToast('Espere sair de combate.', '#f87171');
-        state.gold -= 50;
-        Object.keys(state.points).forEach(k => { state.points[k] = 5; });
+        state.gold -= cost;
+        draftPoints = null;
+        Object.keys(state.points).forEach(k => { state.points[k] = BASE_ATTRIBUTE; });
         const s = computePlayerStats();
         state.hp = Math.min(state.hp, s.maxHP); state.mp = Math.min(state.mp, s.maxMP);
         updateHud(); showToast('Pontos devolvidos. Abra Personagem para redistribuir.', '#86efac'); closeNpcDialog();
@@ -5158,6 +5112,7 @@
       const stage = state.questStage++;
       state.questAccepted = state.questStage < 4;
       const reward = stage === 2 ? 80 : stage === 3 ? 120 : 0;
+      addXpAndGold(questXp(state.level), 0);
       if (reward) { state.gold += reward; showToast('Missão entregue · +' + reward + 'g', '#ffd54f'); }
       else showToast('Uma arma de verdade concluída!', '#86efac');
       updateHud(); ovNpc.classList.remove('visible');
@@ -5202,13 +5157,14 @@
         const row = document.createElement('div');
         row.className = 'point-row';
         const label = document.createElement('span');
-        label.textContent = name + ' ' + draftPoints[key];
+        const cost = nextCost(draftPoints[key]);
+        label.textContent = name + ' ' + draftPoints[key] + ' · custo ' + cost;
         row.appendChild(label);
         for (const delta of [-1, 1]) {
           const button = document.createElement('button');
           button.className = 'bag-button'; button.textContent = delta < 0 ? '−' : '+';
           button.setAttribute('aria-label', name + (delta < 0 ? ' diminuir' : ' aumentar'));
-          button.disabled = delta < 0 ? draftPoints[key] <= 5 : availablePoints(draftPoints) <= 0;
+          button.disabled = delta < 0 ? draftPoints[key] <= state.points[key] : availablePoints(draftPoints) < cost;
           button.onclick = () => { draftPoints[key] += delta; renderPoints(); };
           row.appendChild(button);
         }
@@ -5414,7 +5370,7 @@
         state.gold < item.price ? 'OURO INSUFICIENTE' : 'COMPRAR · ' + item.price + 'g';
       buy.disabled = Boolean(item.equipped || (item.quantity && !item.slot) || (!item.quantity && state.gold < item.price));
       sell.hidden = !item.quantity; sell.disabled = Boolean(item.equipped);
-      sell.textContent = 'VENDER · ' + Math.floor(item.price / 2) + 'g';
+      sell.textContent = 'VENDER · ' + item.resale + 'g';
       sell.title = item.equipped ? 'Desequipe o item antes de vender.' : '';
     };
     const openShop = () => {
@@ -5457,7 +5413,7 @@
     document.getElementById('shop-sell').onclick = () => {
       const item = inventory.find(i => i.id === shopSelection);
       if (!item || !item.quantity || item.equipped) return;
-      state.gold += Math.floor(item.price / 2); item.quantity = 0;
+      state.gold += item.resale; item.quantity = 0;
       const soldName = item.name;
       if (item.id === 'wood') shopSelection = ITEM_CATALOG.find(i => i.id === 'sword').id;
       updateHud(); shopFeedback('Vendeu ' + soldName + '.'); renderShop();
@@ -5573,9 +5529,8 @@
 
     const damageEnemy = (enemy, rawDmg, isMagic, isSpecial = false, weapon = activeWeapon()) => {
       if (enemy.dead) return;
-      const mitigation = isMagic ? enemy.stats.def * 0.25 : enemy.stats.def * 0.5;
       const critical = Math.random() * 100 < computePlayerStats().crit;
-      const dmg = Math.max(3, Math.round((rawDmg - mitigation) * (critical ? 1.5 : 1)));
+      const dmg = finalDamage(rawDmg, enemy.stats.def, critical);
       enemy.hp = Math.max(0, enemy.hp - dmg);
       combat.emit('acertou', { damage: dmg, target: enemy.kind,
         point: { x: enemy.group.position.x, y: enemyChestY(enemy), z: enemy.group.position.z } });
@@ -5734,7 +5689,7 @@
       const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
       if (weapon === 'sword' || weapon === 'unarmed') {
         const range = weapon === 'unarmed' ? 1.8 : isSpecial ? 4.2 : 3.2;
-        const dmg = Math.round(s.atk * (isSpecial ? 1.7 + s.specialPower : 1));
+        const dmg = s.atk * (isSpecial ? 1.7 + s.specialPower : 1);
         const slash = new THREE.Mesh(
           new THREE.RingGeometry(0.95, range * 0.9, 24, 1, 0, isSpecial ? Math.PI * 2 : Math.PI),
           new THREE.MeshBasicMaterial({ color: WEAPON_COLORS.sword, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
@@ -5758,7 +5713,7 @@
         if (!hits) combat.emit('errou', { weapon });
       } else {
         const isMagic = weapon === 'staff';
-        const dmg = Math.round((isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 + s.specialPower : 1));
+        const dmg = (isMagic ? s.matk : s.atk) * (isSpecial ? 1.75 + s.specialPower : 1);
         const mesh = createWeaponProjectile(weapon, isSpecial);
         mesh.position.copy(getProjectileOrigin(weapon));
         const target = findNearestEnemy(16);
@@ -5827,7 +5782,7 @@
         combat.emit('errou', { attacker: e.kind }); showToast(`MISS! (${e.stats.name})`, '#a5f3fc'); return;
       }
       const defended = guardTimer > 0;
-      const dmg = Math.max(1, Math.round(Math.max(2, e.stats.atk - Math.round(ps.def * 0.65)) * (defended ? 0.4 : 1)));
+      const dmg = finalDamage(e.stats.atk * (defended ? 0.4 : 1), ps.def);
       state.hp = Math.max(0, state.hp - dmg);
       combat.emit(defended ? 'foi_defendido' : 'acertou', { attacker: e.kind, damage: dmg, point });
       spawnImpact(player.position.x, player.position.y + 1.0, player.position.z, 0xff765e, e.kind === 'troll');
@@ -6732,7 +6687,7 @@
             const nearSpawn = e.zone === state.zone &&
               Math.hypot(player.position.x - e.homeX, player.position.z - e.homeZ) <= 35;
             if (e.respawnTimer <= 0 && !nearSpawn) {
-              e.stats = computeEnemyStats(e.kind, state.level);
+              e.stats = computeEnemyStats(e.kind, state.level, e.zone, e.homeZ);
               e.hp = e.stats.maxHP; e.dead = false;
               e.kbVx = 0; e.kbVz = 0; e.hitFlashTimer = 0;
               e.windupTimer = 0; e.strikeTimer = 0;
