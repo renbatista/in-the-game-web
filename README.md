@@ -1,5 +1,7 @@
 # In the Game — Protótipo Web Mobile
 
+> Projeto encerrado em 30/12/2026 e congelado na tag in-the-game-congelado-2026-12-30. O jogo sucessor vive em outro repositório. Nada foi apagado.
+
 Protótipo 3D leve em navegador (Three.js) separado do projeto Unity de PC (`renbatista/in-the-game`).
 
 ## Como rodar localmente
